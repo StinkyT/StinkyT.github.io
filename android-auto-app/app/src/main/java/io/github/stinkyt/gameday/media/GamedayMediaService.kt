@@ -9,6 +9,7 @@ import android.support.v4.media.MediaMetadataCompat
 import android.support.v4.media.session.MediaSessionCompat
 import android.support.v4.media.session.PlaybackStateCompat
 import androidx.media.MediaBrowserServiceCompat
+import io.github.stinkyt.gameday.alerts.AlertWatcher
 import io.github.stinkyt.gameday.data.Game
 import io.github.stinkyt.gameday.data.GameFeed
 import io.github.stinkyt.gameday.data.HighlightTracker
@@ -48,12 +49,14 @@ class GamedayMediaService : MediaBrowserServiceCompat() {
         }
         sessionToken = session.sessionToken
         GameFeed.acquire(this, onFeed)
+        AlertWatcher.acquire(this) // big-play pop-ups while the card is in use
         main.post(tick)
     }
 
     override fun onDestroy() {
         main.removeCallbacks(tick)
         GameFeed.release(onFeed)
+        AlertWatcher.release()
         session.release()
         super.onDestroy()
     }
@@ -100,22 +103,13 @@ class GamedayMediaService : MediaBrowserServiceCompat() {
         }
     }
 
-    private fun currentGame(): Game? {
-        val target = Prefs.cardTarget(this)
-        return when {
-            target?.startsWith("event:") == true ->
-                GameFeed.delayedGames().firstOrNull { it.id == target.removePrefix("event:") }
-            target?.startsWith("team:") == true -> GameFeed.gameFor(target.removePrefix("team:"))
-            else -> null
-        } ?: Prefs.favoriteTeam(this)?.let { GameFeed.gameFor(it) }
-            ?: GameFeed.sorted().firstOrNull()
-    }
+    private fun currentGame(): Game? = GameFeed.followedGame(this)
 
     private fun update(force: Boolean = false) {
         val game = currentGame()
         val title = game?.let(GameText::scoreLine) ?: if (GameFeed.hasData()) "No games" else "Loading scores…"
         val highlight = game?.let(HighlightTracker::current)
-        val detail = game?.let { GameText.detailLine(it, highlight) } ?: (GameFeed.lastError ?: "Gameday")
+        val detail = game?.let { GameText.cardSubtitle(it, highlight) } ?: (GameFeed.lastError ?: "Gameday")
         val playing = YouTubeTvRemote.isPlaying(this) ?: playingFallback
         val key = "$title|$detail|${game?.situation}|$highlight|$playing"
 

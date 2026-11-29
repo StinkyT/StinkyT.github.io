@@ -20,7 +20,11 @@ import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.Spinner
 import android.widget.TextView
+import io.github.stinkyt.gameday.alerts.AlertService
+import io.github.stinkyt.gameday.alerts.AlertWatcher
 import io.github.stinkyt.gameday.data.GameFeed
+import io.github.stinkyt.gameday.update.Updater
+import java.util.concurrent.Executors
 import io.github.stinkyt.gameday.data.HighlightTracker
 import io.github.stinkyt.gameday.data.NFL_TEAMS
 import io.github.stinkyt.gameday.data.Prefs
@@ -40,6 +44,12 @@ class MainActivity : Activity() {
     private lateinit var accessStatus: TextView
     private lateinit var accessButton: Button
     private val cardRenderer = CardRenderer()
+    private lateinit var alertsStatus: TextView
+    private lateinit var alertsButton: Button
+    private lateinit var updateStatus: TextView
+    private lateinit var updateButton: Button
+    private var latestRelease: Updater.Release? = null
+    private val io = Executors.newSingleThreadExecutor()
     private var lastCardKey: String? = null
     private val main = Handler(Looper.getMainLooper())
     /** Index into the sorted game list when the user taps the preview to browse games. */
@@ -64,10 +74,19 @@ class MainActivity : Activity() {
         }
 
         root.addView(text("GAMEDAY", 28f, Color.WHITE, mono = true))
-        root.addView(text("Live NFL scoreboard for Android Auto", 14f, GRAY).padTop(4))
+        root.addView(text("Live NFL scores for Android Auto", 14f, GRAY).padTop(4))
+
+        // Updates
+        updateStatus = text("", 13f, GRAY, mono = true).padTop(10)
+        root.addView(updateStatus)
+        updateButton = Button(this).apply {
+            text = "Check for updates"
+            setOnClickListener { onUpdateClicked() }
+        }
+        root.addView(updateButton)
 
         // Preview
-        root.addView(header("CAR SCREEN PREVIEW"))
+        root.addView(header("SCOREBOARD"))
         preview = ScoreboardPreviewView(this).apply {
             background = rounded(Color.BLACK, BORDER)
             clipToOutline = true
@@ -83,8 +102,8 @@ class MainActivity : Activity() {
 
         // Favorite team
         root.addView(header("FAVORITE TEAM"))
-        root.addView(text("Android Auto opens straight to this team's game.", 13f, GRAY))
-        val names = listOf("None (show game list)") + NFL_TEAMS.map { "${it.first}  ·  ${it.second}" }
+        root.addView(text("The car card and alerts follow this team's game unless you pick another game in the car.", 13f, GRAY))
+        val names = listOf("None") + NFL_TEAMS.map { "${it.first}  ·  ${it.second}" }
         val spinner = Spinner(this).apply {
             adapter = ArrayAdapter(context, android.R.layout.simple_spinner_dropdown_item, names)
             val fav = Prefs.favoriteTeam(context)
@@ -94,7 +113,9 @@ class MainActivity : Activity() {
             onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
                 override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
                     (v as? TextView)?.setTextColor(Color.WHITE)
-                    Prefs.setFavoriteTeam(context, if (pos == 0) null else NFL_TEAMS[pos - 1].first)
+                    val newFav = if (pos == 0) null else NFL_TEAMS[pos - 1].first
+                    if (newFav != Prefs.favoriteTeam(context)) Prefs.setCardTarget(context, null) // follow the new favorite
+                    Prefs.setFavoriteTeam(context, newFav)
                     browseIndex = -1
                     updatePreview()
                 }
@@ -105,7 +126,7 @@ class MainActivity : Activity() {
 
         // Delay
         root.addView(header("BROADCAST DELAY"))
-        root.addView(text("YouTube TV runs behind live. Delay the scoreboard so it doesn't spoil plays before you hear them. You can also nudge this from the car screen (−10s / +10s).", 13f, GRAY))
+        root.addView(text("YouTube TV runs behind live. Delay the scoreboard so it doesn't spoil plays before you hear them. The card and alerts both use this delay.", 13f, GRAY))
         delayLabel = text("", 18f, Color.WHITE, mono = true).padTop(8)
         root.addView(delayLabel)
         val seek = SeekBar(this).apply {
@@ -124,7 +145,7 @@ class MainActivity : Activity() {
 
         // Split view
         root.addView(header("SPLIT VIEW (NEXT TO MAPS)"))
-        root.addView(text("Gameday also appears in Android Auto as a media app. Open that one, pick a game, and its card sits beside Google Maps:", 13f, GRAY))
+        root.addView(text("Open Gameday in Android Auto, pick a game, then go back to Maps. Its card sits beside the map:", 13f, GRAY))
         val cardRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -156,6 +177,26 @@ class MainActivity : Activity() {
         root.addView(accessButton)
         root.addView(text("If the switch is greyed out (\"Restricted setting\"): Settings → Apps → Gameday → ⋮ → Allow restricted settings, then try again.", 12f, GRAY).padTop(4))
 
+        // Alerts
+        root.addView(header("BIG-PLAY POP-UPS"))
+        root.addView(text("Scores and turnovers in the game you're following pop up in Android Auto like a text message (silent). They run automatically while the Gameday card is open; turn on background alerts to get them even when you haven't opened Gameday in the car.", 13f, GRAY))
+        alertsStatus = text("", 14f, Color.WHITE, mono = true).padTop(8)
+        root.addView(alertsStatus)
+        alertsButton = Button(this).apply {
+            setOnClickListener {
+                if (AlertService.running) AlertService.stop(context) else AlertService.start(context)
+                main.postDelayed({ updatePreview() }, 300)
+            }
+        }
+        root.addView(alertsButton)
+        root.addView(Button(this).apply {
+            text = "Send test pop-up"
+            setOnClickListener {
+                AlertWatcher.postMessage(context, "test", "Gameday test",
+                    "TOUCHDOWN SEA · Walker 12-yd TD run · SEA 7 – 3 SF")
+            }
+        })
+
         // Setup
         root.addView(header("ONE-TIME SETUP IN ANDROID AUTO"))
         root.addView(
@@ -163,10 +204,9 @@ class MainActivity : Activity() {
                 "1. Settings → Apps → Android Auto → Additional settings in the app (or open Android Auto settings).\n" +
                     "2. Scroll to the bottom and tap \"Version\" 10 times to unlock developer mode.\n" +
                     "3. ⋮ menu → Developer settings → turn ON \"Unknown sources\".\n" +
-                    "4. Settings → Customize launcher → make sure both Gameday icons are checked.\n" +
-                    "5. In the car: start YouTube TV, then open Gameday.\n" +
-                    "   • Full-screen scoreboard: the Gameday icon that opens straight to the board.\n" +
-                    "   • Beside Maps: the Gameday icon that opens a list of games; pick one and go back to Maps.",
+                    "4. Settings → Customize launcher → make sure Gameday is checked.\n" +
+                    "5. Android Auto settings → Notifications: show message notifications on.\n" +
+                    "6. In the car: start YouTube TV, open Gameday, pick a game, go back to Maps.",
                 14f, Color.WHITE,
             ).apply { setLineSpacing(dp(4).toFloat(), 1f) }
         )
@@ -180,6 +220,10 @@ class MainActivity : Activity() {
 
     override fun onStart() {
         super.onStart()
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
+        checkForUpdate()
         GameFeed.acquire(this, onFeed)
         main.post(tick)
     }
@@ -195,11 +239,9 @@ class MainActivity : Activity() {
         delayLabel.text = if (delay == 0) "0s · live" else "${delay}s behind live"
 
         val games = GameFeed.sorted()
-        val fav = Prefs.favoriteTeam(this)
         val game = when {
             browseIndex >= 0 && games.isNotEmpty() -> games[browseIndex % games.size]
-            fav != null -> GameFeed.gameFor(fav) ?: games.firstOrNull()
-            else -> games.firstOrNull()
+            else -> GameFeed.followedGame(this)
         }
         val highlight = game?.let(HighlightTracker::current)
         preview.game = game
@@ -211,7 +253,7 @@ class MainActivity : Activity() {
 
         // Media card preview
         cardTitle.text = game?.let(GameText::scoreLine) ?: "Gameday"
-        cardDetail.text = game?.let { GameText.detailLine(it, highlight) } ?: preview.message
+        cardDetail.text = game?.let { GameText.cardSubtitle(it, highlight) } ?: preview.message
         val key = "${cardTitle.text}|${cardDetail.text}|${game?.situation}|$highlight"
         if (key != lastCardKey) {
             lastCardKey = key
@@ -221,6 +263,53 @@ class MainActivity : Activity() {
         accessStatus.text = if (access) "✓ Card controls YouTube TV" else "✗ Card can't control YouTube TV yet"
         accessStatus.setTextColor(if (access) Color.rgb(80, 200, 120) else GRAY)
         accessButton.visibility = if (access) View.GONE else View.VISIBLE
+
+        val followed = GameFeed.followedGame(this)?.let(GameText::scoreLine) ?: "no game yet"
+        alertsStatus.text = if (AlertService.running) "● Background alerts ON · $followed" else "○ Background alerts off · following $followed"
+        alertsStatus.setTextColor(if (AlertService.running) Color.rgb(80, 200, 120) else GRAY)
+        alertsButton.text = if (AlertService.running) "Stop background alerts" else "Start background alerts"
+    }
+
+    // ---- updates ----
+
+    private fun checkForUpdate() {
+        val current = Updater.currentVersion(this)
+        updateStatus.text = "Version 0.1.$current · checking for updates…"
+        io.execute {
+            val latest = runCatching { Updater.latest() }.getOrNull()
+            main.post {
+                latestRelease = latest?.takeIf { it.version > current }
+                updateStatus.text = when {
+                    latest == null -> "Version 0.1.$current · couldn't check for updates"
+                    latestRelease != null -> "Update available: ${latest.name}"
+                    else -> "Version 0.1.$current · up to date"
+                }
+                updateStatus.setTextColor(if (latestRelease != null) Color.rgb(80, 200, 120) else GRAY)
+                updateButton.text = if (latestRelease != null) "Install update" else "Check for updates"
+            }
+        }
+    }
+
+    private fun onUpdateClicked() {
+        val release = latestRelease ?: return checkForUpdate()
+        if (!packageManager.canRequestPackageInstalls()) {
+            updateStatus.text = "Allow Gameday to install updates, then tap Install again."
+            startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                android.net.Uri.parse("package:$packageName")))
+            return
+        }
+        updateStatus.text = "Downloading ${release.name}…"
+        updateButton.isEnabled = false
+        io.execute {
+            val result = runCatching { Updater.install(this, release) }
+            main.post {
+                updateButton.isEnabled = true
+                updateStatus.text = result.fold(
+                    { "Installing… Android will ask you to confirm." },
+                    { "Update failed: ${it.message}" },
+                )
+            }
+        }
     }
 
     // ---- tiny view helpers ----

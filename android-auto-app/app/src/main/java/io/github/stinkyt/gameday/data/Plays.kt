@@ -22,7 +22,16 @@ data class Highlight(
     val detail: String,
     /** Team the highlight is good for (drives the banner color) */
     val teamId: String?,
-)
+    /** ESPN play id, so each play alerts once */
+    val playId: String = "",
+) {
+    /** Scores and turnovers: the plays worth a pop-up message in the car. */
+    val isScoreOrTurnover: Boolean
+        get() = label in setOf(
+            "TOUCHDOWN", "PICK-SIX", "FUMBLE RETURN TD", "BLOCKED KICK TD", "FIELD GOAL", "SAFETY",
+            "INTERCEPTION", "FUMBLE LOST", "FG BLOCKED", "BLOCKED PUNT",
+        )
+}
 
 /** Turns ESPN's verbose play text into short car-friendly lines, and spots highlight plays. */
 object PlayText {
@@ -62,7 +71,7 @@ object PlayText {
             "FG NO GOOD" -> defense
             else -> offense
         }
-        return Highlight(label, short(play), good)
+        return Highlight(label, short(play), good, play.id)
     }
 
     /** Short one-line version of any play. */

@@ -14,6 +14,19 @@ object GameText {
         else -> "${g.away.abbr} ${g.away.score} – ${g.home.score} ${g.home.abbr}"
     }
 
+    /**
+     * Media card subtitle. Android Auto truncates it, so the play situation comes first
+     * (the clock is also in the card art): "2nd & 3 · SF 27 · Q2 15:00".
+     */
+    fun cardSubtitle(g: Game, highlight: Highlight? = null): String {
+        if (highlight != null) return "${highlight.label} · ${highlight.detail}"
+        val sit = g.situation
+        val status = detailLine(g).substringBefore(" · ")
+        return if (sit != null && sit.downDistance.isNotBlank()) {
+            listOf(sit.downDistance, sit.ballSpot, status).filter { it.isNotBlank() }.joinToString(" · ")
+        } else status
+    }
+
     /** "Q3 4:12 · 3rd & 6 at KC 35", "Halftime", "Final", "Kickoff 4:05 PM".
      *  While a big play is fresh: "TOUCHDOWN · Love → Watson, 6-yd TD". */
     fun detailLine(g: Game, highlight: Highlight? = null): String {

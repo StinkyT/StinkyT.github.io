@@ -3,17 +3,23 @@ package io.github.stinkyt.gameday.ui
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
+import androidx.core.graphics.ColorUtils
 import io.github.stinkyt.gameday.data.Game
 import io.github.stinkyt.gameday.data.GameState
 import io.github.stinkyt.gameday.data.Highlight
 import io.github.stinkyt.gameday.data.Team
 
 /**
- * Square mini scoreboard used as "album art" in Android Auto's media card (split view next to Maps).
- * Small enough to pass over Binder (~360 KB at 300 px).
+ * "Album art" for Android Auto's split-view media card.
+ *
+ * Android Auto crops the square art to the card's portrait shape (losing ~15% per side) and lays
+ * the title, subtitle and play button over the bottom half. So everything important sits in a
+ * safe zone: the middle 70% of the width, between 13% and 52% of the height.
  */
 class CardRenderer(private val size: Int = 300) {
     private val board = ScoreboardRenderer()
@@ -31,75 +37,82 @@ class CardRenderer(private val size: Int = 300) {
 
     fun draw(canvas: Canvas, game: Game?, highlight: Highlight? = null) {
         val s = size.toFloat()
-        val pad = s * 0.06f
+        val left = s * 0.15f
+        val right = s * 0.85f
+        val cx = s / 2
         canvas.drawColor(Color.BLACK)
         if (game == null) {
-            text(canvas, "GAMEDAY", s / 2, s * 0.53f, s * 0.12f, Color.WHITE, mono, Paint.Align.CENTER)
+            text(canvas, "GAMEDAY", cx, s * 0.36f, s * 0.10f, Color.WHITE, mono, Paint.Align.CENTER)
             return
         }
 
-        // Status row: "Q3 4:12" / "FINAL" / "4:05 PM"
-        val status = when (game.state) {
-            GameState.PRE -> board.kickoffTime(game.shortDetail)
-            GameState.FINAL -> "FINAL"
-            GameState.LIVE -> {
-                val d = game.shortDetail.lowercase()
-                when {
-                    "halftime" in d -> "HALF"
-                    "end of" in d -> "END ${board.periodLabel(game.period)}"
-                    else -> "${board.periodLabel(game.period)}  ${game.clock}"
-                }
-            }
-        }
-        text(canvas, status, s / 2, pad + s * 0.10f, s * 0.11f,
-            if (game.state == GameState.LIVE) RED else GRAY, mono, Paint.Align.CENTER)
+        val away = ScoreboardRenderer.displayColor(game.away)
+        val home = ScoreboardRenderer.displayColor(game.home)
 
-        val rowH = s * 0.25f
-        drawRow(canvas, game, game.away, pad, s * 0.18f, s - pad * 2, rowH)
-        drawRow(canvas, game, game.home, pad, s * 0.18f + rowH, s - pad * 2, rowH)
+        // Faint team-color wash behind the bottom half so the overlaid text sits on color, not void.
+        fill.shader = LinearGradient(0f, s * 0.55f, 0f, s, ColorUtils.setAlphaComponent(away, 0),
+            ColorUtils.setAlphaComponent(ColorUtils.blendARGB(away, home, 0.5f), 70), Shader.TileMode.CLAMP)
+        canvas.drawRect(0f, s * 0.55f, s, s, fill)
+        fill.shader = null
 
-        // Highlight label (in the team's color), else down & distance
-        val sit = game.situation
+        // Row 1 (13–23%): status, or the highlight pill.
         if (highlight != null) {
             val team = listOf(game.home, game.away).firstOrNull { it.id == highlight.teamId }
             val bg = team?.let { ScoreboardRenderer.displayColor(it) } ?: RED
             fill.color = bg
-            rect.set(pad, s * 0.695f, s - pad, s * 0.80f)
-            canvas.drawRoundRect(rect, s * 0.02f, s * 0.02f, fill)
-            val fg = if (androidx.core.graphics.ColorUtils.calculateLuminance(bg) > 0.45) Color.BLACK else Color.WHITE
-            text(canvas, listOfNotNull(highlight.label, team?.abbr).joinToString(" "), s / 2, s * 0.775f, s * 0.075f, fg, sans, Paint.Align.CENTER)
-        } else if (sit != null && sit.downDistance.isNotBlank()) {
-            text(canvas, "${sit.downDistance} · ${sit.ballSpot}", s / 2, s * 0.77f, s * 0.085f,
-                if (sit.isRedZone) RED else Color.WHITE, sans, Paint.Align.CENTER)
+            rect.set(left, s * 0.13f, right, s * 0.235f)
+            canvas.drawRoundRect(rect, s * 0.03f, s * 0.03f, fill)
+            val fg = if (ColorUtils.calculateLuminance(bg) > 0.45) Color.BLACK else Color.WHITE
+            text(canvas, listOfNotNull(highlight.label, team?.abbr).joinToString(" "), cx, s * 0.205f,
+                fit(listOfNotNull(highlight.label, team?.abbr).joinToString(" "), right - left - s * 0.04f, s * 0.07f, sans),
+                fg, sans, Paint.Align.CENTER)
+        } else {
+            text(canvas, status(game), cx, s * 0.21f, s * 0.075f,
+                if (game.state == GameState.LIVE) RED else GRAY, mono, Paint.Align.CENTER)
         }
 
-        // Mini field
-        val fieldH = s * 0.14f
-        board.drawField(
-            canvas, game,
-            ScoreboardRenderer.displayColor(game.away), ScoreboardRenderer.displayColor(game.home),
-            pad, s - pad - fieldH, s - pad * 2, fieldH, s * 0.5f,
-        )
+        // Row 2 (25–43%): two team columns: abbr + color bar on top, score below.
+        drawTeam(canvas, game, game.away, left + (cx - left) / 2, s)
+        drawTeam(canvas, game, game.home, cx + (right - cx) / 2, s)
+
+        // Row 3 (45–52%): field strip.
+        board.drawField(canvas, game, away, home, left, s * 0.455f, right - left, s * 0.065f, s * 0.45f)
     }
 
-    private fun drawRow(canvas: Canvas, game: Game, team: Team, x: Float, y: Float, w: Float, h: Float) {
-        val bar = h * 0.12f
-        fill.color = ScoreboardRenderer.displayColor(team)
-        rect.set(x, y + h * 0.15f, x + bar, y + h * 0.85f)
-        canvas.drawRoundRect(rect, bar / 2, bar / 2, fill)
-
-        val base = y + h * 0.75f
-        text(canvas, team.abbr, x + bar * 2.2f, base, h * 0.55f, Color.WHITE, sans, Paint.Align.LEFT)
+    private fun drawTeam(canvas: Canvas, game: Game, team: Team, cx: Float, s: Float) {
+        val color = ScoreboardRenderer.displayColor(team)
+        text(canvas, team.abbr, cx, s * 0.29f, s * 0.065f, Color.WHITE, sans, Paint.Align.CENTER)
+        fill.color = color
+        rect.set(cx - s * 0.07f, s * 0.305f, cx + s * 0.07f, s * 0.318f)
+        canvas.drawRoundRect(rect, s * 0.01f, s * 0.01f, fill)
         if (game.possession?.id == team.id) {
             text.typeface = sans
-            text.textSize = h * 0.55f
-            val ax = x + bar * 2.2f + text.measureText(team.abbr) + h * 0.3f
-            board.drawFootball(canvas, ax, base - h * 0.2f, h * 0.17f)
+            text.textSize = s * 0.065f
+            board.drawFootball(canvas, cx + text.measureText(team.abbr) / 2 + s * 0.04f, s * 0.268f, s * 0.022f)
         }
-        val right = if (game.state == GameState.PRE) team.record else team.score
-        val size = if (game.state == GameState.PRE) h * 0.38f else h * 0.75f
-        text(canvas, right, x + w, base + (if (game.state == GameState.PRE) 0f else h * 0.05f), size,
-            if (game.state == GameState.PRE) GRAY else Color.WHITE, mono, Paint.Align.RIGHT)
+        val big = if (game.state == GameState.PRE) team.record.ifBlank { "–" } else team.score
+        val size = if (game.state == GameState.PRE) s * 0.07f else s * 0.12f
+        text(canvas, big, cx, s * 0.43f, size, if (game.state == GameState.PRE) GRAY else Color.WHITE, mono, Paint.Align.CENTER)
+    }
+
+    private fun status(game: Game): String = when (game.state) {
+        GameState.PRE -> board.kickoffTime(game.shortDetail)
+        GameState.FINAL -> "FINAL"
+        GameState.LIVE -> {
+            val d = game.shortDetail.lowercase()
+            when {
+                "halftime" in d -> "HALF"
+                "end of" in d -> "END ${board.periodLabel(game.period)}"
+                else -> "${board.periodLabel(game.period)} ${game.clock}"
+            }
+        }
+    }
+
+    private fun fit(s: String, maxW: Float, size: Float, tf: Typeface): Float {
+        text.typeface = tf
+        text.textSize = size
+        val w = text.measureText(s)
+        return if (w <= maxW) size else size * maxW / w
     }
 
     private fun text(canvas: Canvas, s: String, x: Float, y: Float, size: Float, color: Int, tf: Typeface, align: Paint.Align) {

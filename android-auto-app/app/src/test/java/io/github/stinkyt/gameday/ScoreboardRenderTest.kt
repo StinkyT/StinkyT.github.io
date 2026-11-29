@@ -96,6 +96,45 @@ class ScoreboardRenderTest {
         paparazzi.snapshot(row)
     }
 
+    /**
+     * Mock of Android Auto's split-view card: art center-cropped to a portrait card, with the
+     * title/subtitle and play button drawn over the bottom half (as seen on a Ford SYNC screen).
+     */
+    @Test
+    fun splitViewCardMock() {
+        val live = games.filter { it.state == GameState.LIVE }
+        val row = android.widget.LinearLayout(paparazzi.context).apply { setBackgroundColor(0xFF202020.toInt()) }
+        val renderer = io.github.stinkyt.gameday.ui.CardRenderer(300)
+        val td = io.github.stinkyt.gameday.data.Play("x", "Rushing Touchdown", "K.Walker up the middle for 12 yards, TOUCHDOWN.", 12, 6, live[1].away.id)
+        val tdGame = live[1].copy(lastPlay = td)
+        val tdHl = io.github.stinkyt.gameday.data.PlayText.highlight(td, tdGame)
+        listOf(live[0] to null, tdGame to tdHl, games.first { it.state == GameState.PRE } to null).forEach { (g, hl) ->
+            row.addView(CardMock(paparazzi.context, renderer.render(g, hl), io.github.stinkyt.gameday.ui.GameText.scoreLine(g),
+                io.github.stinkyt.gameday.ui.GameText.cardSubtitle(g, hl)),
+                android.widget.LinearLayout.LayoutParams(250, 340).apply { setMargins(8, 8, 8, 8) })
+        }
+        paparazzi.snapshot(row)
+    }
+
+    private class CardMock(ctx: android.content.Context, val art: android.graphics.Bitmap, val title: String, val sub: String) : android.view.View(ctx) {
+        private val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        override fun onDraw(c: android.graphics.Canvas) {
+            val w = width.toFloat(); val h = height.toFloat()
+            val path = android.graphics.Path().apply { addRoundRect(0f, 0f, w, h, 24f, 24f, android.graphics.Path.Direction.CW) }
+            c.clipPath(path)
+            // center-crop the square art to fill the card
+            val scale = maxOf(w / art.width, h / art.height)
+            val dw = art.width * scale; val dh = art.height * scale
+            c.drawBitmap(art, null, android.graphics.RectF((w - dw) / 2, (h - dh) / 2, (w + dw) / 2, (h + dh) / 2), p)
+            c.drawColor(0x55000000)
+            p.color = android.graphics.Color.WHITE
+            p.textSize = 24f; c.drawText(title, 18f, h * 0.62f, p)
+            p.textSize = 17f; c.drawText(android.text.TextUtils.ellipsize(sub, android.text.TextPaint(p), w - 30f, android.text.TextUtils.TruncateAt.END).toString(), 18f, h * 0.70f, p)
+            p.color = 0xFFF5E6E0.toInt(); c.drawRoundRect(18f, h * 0.78f, 110f, h * 0.93f, 40f, 40f, p)
+            p.color = android.graphics.Color.WHITE; c.drawCircle(30f, 30f, 16f, p)
+        }
+    }
+
     private fun snap(game: Game?, message: String? = null, synced: Boolean = true) {
         val view = ScoreboardPreviewView(paparazzi.context).apply {
             this.game = game

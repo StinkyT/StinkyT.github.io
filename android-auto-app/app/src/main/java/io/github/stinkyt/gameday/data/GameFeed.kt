@@ -96,6 +96,20 @@ object GameFeed {
         games.filter { it.involves(abbr) }
             .minByOrNull { when (it.state) { GameState.LIVE -> 0; GameState.PRE -> 1; GameState.FINAL -> 2 } }
 
+    /**
+     * The game the user is following: the one last picked in the car's media list,
+     * else the favorite team's, else the first live game.
+     */
+    fun followedGame(ctx: Context, games: List<Game> = delayedGames()): Game? {
+        val target = Prefs.cardTarget(ctx)
+        return when {
+            target?.startsWith("event:") == true -> games.firstOrNull { it.id == target.removePrefix("event:") }
+            target?.startsWith("team:") == true -> gameFor(target.removePrefix("team:"), games)
+            else -> null
+        } ?: Prefs.favoriteTeam(ctx)?.let { gameFor(it, games) }
+            ?: sorted(games).firstOrNull()
+    }
+
     fun sorted(games: List<Game> = delayedGames()): List<Game> =
         games.sortedBy { when (it.state) { GameState.LIVE -> 0; GameState.PRE -> 1; GameState.FINAL -> 2 } }
 }
