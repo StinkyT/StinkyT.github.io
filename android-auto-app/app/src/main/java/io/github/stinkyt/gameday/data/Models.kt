@@ -23,7 +23,6 @@ data class Situation(
     val distance: Int,
     val possessionTeamId: String?,
     val isRedZone: Boolean,
-    val lastPlay: String?,
 )
 
 data class Game(
@@ -37,6 +36,8 @@ data class Game(
     /** "1:43 - 1st", "Final", "11/29 - 4:05 PM EST", "Halftime" */
     val shortDetail: String,
     val situation: Situation?,
+    /** Most recent play (live games only) */
+    val lastPlay: Play? = null,
 ) {
     fun involves(abbr: String) = away.abbr.equals(abbr, true) || home.abbr.equals(abbr, true)
     val possession: Team?

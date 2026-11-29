@@ -59,6 +59,30 @@ class ScoreboardRenderTest {
     @Test fun final() = snap(games.first { it.state == GameState.FINAL })
     @Test fun noGame() = snap(null, "No BUF game this week · tap Games", synced = false)
 
+    /** Big-play banners on the full scoreboard, using real Week 13 plays. */
+    @Test fun bannerTouchdown() = snapBanner("Passing Touchdown", "(Shotgun) J.Love pass short right to C.Watson for 6 yards, TOUCHDOWN. T.Smack extra point is GOOD.", 6, offenseHome = false)
+    @Test fun bannerInterception() = snapBanner("Pass Interception Return", "(Shotgun) J.Love pass deep left intended for C.Watson INTERCEPTED by K.Curl at LA 13. K.Curl ran ob at LA 38 for 25 yards (T.Kraft).", 25, offenseHome = false)
+
+    private fun snapBanner(type: String, text: String, yards: Int, offenseHome: Boolean) {
+        val base = games.filter { it.state == GameState.LIVE }[0]
+        val offense = if (offenseHome) base.home else base.away
+        val play = io.github.stinkyt.gameday.data.Play("x", type, text, yards, 0, offense.id)
+        val game = base.copy(lastPlay = play)
+        val hl = io.github.stinkyt.gameday.data.PlayText.highlight(play, game)
+        val view = ScoreboardPreviewView(paparazzi.context).apply {
+            this.game = game
+            highlight = hl
+            footer = ScoreboardRenderer.Footer(40, true, null)
+        }
+        val card = android.widget.ImageView(paparazzi.context).apply {
+            setImageBitmap(io.github.stinkyt.gameday.ui.CardRenderer(300).render(game, hl))
+        }
+        paparazzi.snapshot(android.widget.LinearLayout(paparazzi.context).apply {
+            addView(view, android.widget.LinearLayout.LayoutParams(560, 336))
+            addView(card, android.widget.LinearLayout.LayoutParams(220, 220).apply { setMargins(10, 0, 0, 0) })
+        })
+    }
+
     /** The square album art used in the split-view media card. */
     @Test
     fun mediaCard() {

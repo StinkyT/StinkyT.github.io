@@ -21,6 +21,7 @@ import android.widget.SeekBar
 import android.widget.Spinner
 import android.widget.TextView
 import io.github.stinkyt.gameday.data.GameFeed
+import io.github.stinkyt.gameday.data.HighlightTracker
 import io.github.stinkyt.gameday.data.NFL_TEAMS
 import io.github.stinkyt.gameday.data.Prefs
 import io.github.stinkyt.gameday.media.YouTubeTvRemote
@@ -200,7 +201,9 @@ class MainActivity : Activity() {
             fav != null -> GameFeed.gameFor(fav) ?: games.firstOrNull()
             else -> games.firstOrNull()
         }
+        val highlight = game?.let(HighlightTracker::current)
         preview.game = game
+        preview.highlight = highlight
         preview.message = if (!GameFeed.hasData()) (GameFeed.lastError ?: "Loading scores…") else "No games this week"
         preview.footer = ScoreboardRenderer.Footer(delay, GameFeed.isSynced(), GameFeed.lastError)
         preview.invalidate()
@@ -208,11 +211,11 @@ class MainActivity : Activity() {
 
         // Media card preview
         cardTitle.text = game?.let(GameText::scoreLine) ?: "Gameday"
-        cardDetail.text = game?.let(GameText::detailLine) ?: preview.message
-        val key = "${cardTitle.text}|${cardDetail.text}|${game?.situation}"
+        cardDetail.text = game?.let { GameText.detailLine(it, highlight) } ?: preview.message
+        val key = "${cardTitle.text}|${cardDetail.text}|${game?.situation}|$highlight"
         if (key != lastCardKey) {
             lastCardKey = key
-            cardArt.setImageBitmap(cardRenderer.render(game))
+            cardArt.setImageBitmap(cardRenderer.render(game, highlight))
         }
         val access = YouTubeTvRemote.hasAccess(this)
         accessStatus.text = if (access) "✓ Card controls YouTube TV" else "✗ Card can't control YouTube TV yet"

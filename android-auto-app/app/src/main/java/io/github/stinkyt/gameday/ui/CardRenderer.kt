@@ -8,6 +8,7 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import io.github.stinkyt.gameday.data.Game
 import io.github.stinkyt.gameday.data.GameState
+import io.github.stinkyt.gameday.data.Highlight
 import io.github.stinkyt.gameday.data.Team
 
 /**
@@ -22,13 +23,13 @@ class CardRenderer(private val size: Int = 300) {
     private val text = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rect = RectF()
 
-    fun render(game: Game?): Bitmap {
+    fun render(game: Game?, highlight: Highlight? = null): Bitmap {
         val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        draw(Canvas(bmp), game)
+        draw(Canvas(bmp), game, highlight)
         return bmp
     }
 
-    fun draw(canvas: Canvas, game: Game?) {
+    fun draw(canvas: Canvas, game: Game?, highlight: Highlight? = null) {
         val s = size.toFloat()
         val pad = s * 0.06f
         canvas.drawColor(Color.BLACK)
@@ -57,9 +58,17 @@ class CardRenderer(private val size: Int = 300) {
         drawRow(canvas, game, game.away, pad, s * 0.18f, s - pad * 2, rowH)
         drawRow(canvas, game, game.home, pad, s * 0.18f + rowH, s - pad * 2, rowH)
 
-        // Down & distance
+        // Highlight label (in the team's color), else down & distance
         val sit = game.situation
-        if (sit != null && sit.downDistance.isNotBlank()) {
+        if (highlight != null) {
+            val team = listOf(game.home, game.away).firstOrNull { it.id == highlight.teamId }
+            val bg = team?.let { ScoreboardRenderer.displayColor(it) } ?: RED
+            fill.color = bg
+            rect.set(pad, s * 0.695f, s - pad, s * 0.80f)
+            canvas.drawRoundRect(rect, s * 0.02f, s * 0.02f, fill)
+            val fg = if (androidx.core.graphics.ColorUtils.calculateLuminance(bg) > 0.45) Color.BLACK else Color.WHITE
+            text(canvas, listOfNotNull(highlight.label, team?.abbr).joinToString(" "), s / 2, s * 0.775f, s * 0.075f, fg, sans, Paint.Align.CENTER)
+        } else if (sit != null && sit.downDistance.isNotBlank()) {
             text(canvas, "${sit.downDistance} · ${sit.ballSpot}", s / 2, s * 0.77f, s * 0.085f,
                 if (sit.isRedZone) RED else Color.WHITE, sans, Paint.Align.CENTER)
         }

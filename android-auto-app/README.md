@@ -13,6 +13,9 @@ car's Android Auto screen (built for a Ford SYNC + Nothing Phone 3a).
 ## Features
 
 - **Custom-drawn scoreboard**: team colors, timeouts, possession football, a field graphic with the line of scrimmage (blue) and first-down line (yellow), and a red-zone highlight.
+- **Big-play banners**: touchdowns, field goals, turnovers, sacks, safeties and 20+ yard plays flash as a colored banner for about 30 seconds, e.g. `TOUCHDOWN GB · Love → Watson, 6-yd TD`. They show on the full scoreboard and in the split-view card (subtitle and art). Routine plays show as a short line like `McCarthy → Nabers, 56 yds to IND 11`. The rewriter is tested against about 900 real plays (`PlayTextTest`).
+
+  ![touchdown banner](app/src/test/snapshots/images/io.github.stinkyt.gameday_ScoreboardRenderTest_bannerTouchdown.png)
 - **Favorite team**: Android Auto opens straight to their game. **Games** lists every game this week.
 - **Broadcast delay** (0–120 s): YouTube TV runs behind live, so the scoreboard waits to match what you hear. Set it on the phone, or nudge it from the car with **−10s / +10s**.
 - **Split view next to Maps**: Gameday is also a media app. Its card beside Google Maps shows the score as the title, the clock and down & distance as the subtitle, and a mini scoreboard as the album art. Play/pause on the card controls YouTube TV.
@@ -55,6 +58,7 @@ Every push that changes `android-auto-app/` builds a new APK through GitHub Acti
 |---|---|
 | `data/EspnClient.kt` | Fetch + parse ESPN JSON |
 | `data/GameFeed.kt` | Polling and the delay buffer |
+| `data/Plays.kt` | Play rewriter, big-play detection, 30 s banner timer |
 | `ui/ScoreboardRenderer.kt` | Draws the scoreboard (used by the car and the phone preview) |
 | `car/` | Android Auto full-screen mode: service, session, game list, scoreboard screen |
 | `media/` | Split-view media-card mode + YouTube TV play/pause remote |

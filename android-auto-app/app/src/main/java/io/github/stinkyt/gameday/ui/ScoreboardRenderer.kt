@@ -14,6 +14,8 @@ import android.text.TextUtils
 import androidx.core.graphics.ColorUtils
 import io.github.stinkyt.gameday.data.Game
 import io.github.stinkyt.gameday.data.GameState
+import io.github.stinkyt.gameday.data.Highlight
+import io.github.stinkyt.gameday.data.PlayText
 import io.github.stinkyt.gameday.data.Team
 
 /**
@@ -34,7 +36,7 @@ class ScoreboardRenderer {
     private val rect = RectF()
     private val path = Path()
 
-    fun draw(canvas: Canvas, area: Rect, game: Game?, footer: Footer, message: String? = null) {
+    fun draw(canvas: Canvas, area: Rect, game: Game?, footer: Footer, message: String? = null, highlight: Highlight? = null) {
         canvas.drawColor(BG)
         if (area.width() <= 0 || area.height() <= 0) return
 
@@ -83,11 +85,13 @@ class ScoreboardRenderer {
         val fieldH = h * 0.19f
         drawField(canvas, game, away, home, left + pad, fieldTop, w - pad * 2, fieldH, h)
 
-        // ---- Last play ----
+        // ---- Highlight banner, or the last play ----
         val playTop = fieldTop + fieldH + pad * 0.8f
-        sit?.lastPlay?.let { play ->
+        if (highlight != null) {
+            drawBanner(canvas, game, highlight, left + pad, playTop, w - pad * 2, h * 0.15f, h)
+        } else game.lastPlay?.let { PlayText.short(it) }?.let { play ->
             text.typeface = sansRegular
-            text.textSize = h * 0.048f
+            text.textSize = h * 0.05f
             text.color = GRAY
             val width = (w - pad * 2).toInt()
             val layout = StaticLayout.Builder.obtain(play, 0, play.length, text, width)
@@ -270,6 +274,36 @@ class ScoreboardRenderer {
             fill.color = displayColor(possession)
             canvas.drawPath(path, fill)
         }
+    }
+
+    /** Colored banner for big plays: "TOUCHDOWN  Love → Watson, 6-yd TD". */
+    private fun drawBanner(canvas: Canvas, game: Game, hl: Highlight, x: Float, y: Float, bw: Float, bh: Float, h: Float) {
+        val team = when (hl.teamId) {
+            game.home.id -> game.home
+            game.away.id -> game.away
+            else -> null
+        }
+        val bg = team?.let { displayColor(it) } ?: RED
+        val fg = if (ColorUtils.calculateLuminance(bg) > 0.45) Color.BLACK else WHITE
+        fill.color = bg
+        rect.set(x, y, x + bw, y + bh)
+        canvas.drawRoundRect(rect, bh * 0.2f, bh * 0.2f, fill)
+
+        val inner = bh * 0.3f
+        val base = y + bh * 0.66f
+        val label = listOfNotNull(hl.label, team?.abbr).joinToString(" ")
+        text.typeface = sans
+        text.textSize = h * 0.065f
+        text.color = fg
+        text.textAlign = Paint.Align.LEFT
+        canvas.drawText(label, x + inner, base, text)
+        val labelW = text.measureText(label)
+
+        text.typeface = sansRegular
+        text.textSize = h * 0.055f
+        val avail = bw - inner * 3 - labelW
+        val detail = TextUtils.ellipsize(hl.detail, text, avail, TextUtils.TruncateAt.END).toString()
+        canvas.drawText(detail, x + inner * 2 + labelW, base, text)
     }
 
     private fun drawFooter(canvas: Canvas, left: Float, top: Float, w: Float, h: Float, pad: Float, f: Footer) {

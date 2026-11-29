@@ -2,6 +2,7 @@ package io.github.stinkyt.gameday.ui
 
 import io.github.stinkyt.gameday.data.Game
 import io.github.stinkyt.gameday.data.GameState
+import io.github.stinkyt.gameday.data.Highlight
 
 /** Plain-text versions of the scoreboard, for the media card and lists. */
 object GameText {
@@ -13,8 +14,10 @@ object GameText {
         else -> "${g.away.abbr} ${g.away.score} – ${g.home.score} ${g.home.abbr}"
     }
 
-    /** "Q3 4:12 · 3rd & 6 at KC 35", "Halftime", "Final", "Kickoff 4:05 PM" */
-    fun detailLine(g: Game): String {
+    /** "Q3 4:12 · 3rd & 6 at KC 35", "Halftime", "Final", "Kickoff 4:05 PM".
+     *  While a big play is fresh: "TOUCHDOWN · Love → Watson, 6-yd TD". */
+    fun detailLine(g: Game, highlight: Highlight? = null): String {
+        if (highlight != null) return "${highlight.label} · ${highlight.detail}"
         val status = when (g.state) {
             GameState.PRE -> "Kickoff ${labels.kickoffTime(g.shortDetail)}"
             GameState.FINAL -> if (g.period > 4) "Final/OT" else "Final"

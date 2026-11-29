@@ -70,9 +70,20 @@ object EspnClient {
                 distance = sit.optInt("distance", 0),
                 possessionTeamId = sit.optString("possession").ifBlank { null },
                 isRedZone = sit.optBoolean("isRedZone", false),
-                lastPlay = sit.optJSONObject("lastPlay")?.optString("text")?.trim()?.ifBlank { null },
             )
         } else null
+
+        val lastPlay = sit?.optJSONObject("lastPlay")?.takeIf { state == GameState.LIVE }?.let { p ->
+            val text = p.optString("text").trim()
+            if (text.isBlank()) null else Play(
+                id = p.optString("id"),
+                type = p.optJSONObject("type")?.optString("text").orEmpty(),
+                text = text,
+                yards = p.optInt("statYardage", 0),
+                scoreValue = p.optInt("scoreValue", 0),
+                teamId = p.optJSONObject("team")?.optString("id")?.ifBlank { null },
+            )
+        }
 
         return Game(
             id = e.optString("id"),
@@ -83,6 +94,7 @@ object EspnClient {
             period = status.optInt("period", 0),
             shortDetail = type?.optString("shortDetail").orEmpty(),
             situation = situation,
+            lastPlay = lastPlay,
         )
     }
 

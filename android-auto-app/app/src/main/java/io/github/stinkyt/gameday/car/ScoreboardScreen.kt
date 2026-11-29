@@ -15,6 +15,7 @@ import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import io.github.stinkyt.gameday.data.Game
 import io.github.stinkyt.gameday.data.GameFeed
+import io.github.stinkyt.gameday.data.HighlightTracker
 import io.github.stinkyt.gameday.data.Prefs
 import io.github.stinkyt.gameday.ui.ScoreboardRenderer
 
@@ -100,6 +101,6 @@ class ScoreboardScreen(
             synced = GameFeed.isSynced(),
             error = GameFeed.lastError,
         )
-        renderer.draw(canvas, area, game, footer, message)
+        renderer.draw(canvas, area, game, footer, message, game?.let(HighlightTracker::current))
     }
 }

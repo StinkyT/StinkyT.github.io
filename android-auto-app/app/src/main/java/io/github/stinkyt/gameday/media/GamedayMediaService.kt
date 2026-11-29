@@ -11,6 +11,8 @@ import android.support.v4.media.session.PlaybackStateCompat
 import androidx.media.MediaBrowserServiceCompat
 import io.github.stinkyt.gameday.data.Game
 import io.github.stinkyt.gameday.data.GameFeed
+import io.github.stinkyt.gameday.data.HighlightTracker
+import io.github.stinkyt.gameday.data.PlayText
 import io.github.stinkyt.gameday.data.Prefs
 import io.github.stinkyt.gameday.ui.CardRenderer
 import io.github.stinkyt.gameday.ui.GameText
@@ -112,12 +114,14 @@ class GamedayMediaService : MediaBrowserServiceCompat() {
     private fun update(force: Boolean = false) {
         val game = currentGame()
         val title = game?.let(GameText::scoreLine) ?: if (GameFeed.hasData()) "No games" else "Loading scores…"
-        val detail = game?.let(GameText::detailLine) ?: (GameFeed.lastError ?: "Gameday")
+        val highlight = game?.let(HighlightTracker::current)
+        val detail = game?.let { GameText.detailLine(it, highlight) } ?: (GameFeed.lastError ?: "Gameday")
         val playing = YouTubeTvRemote.isPlaying(this) ?: playingFallback
-        val key = "$title|$detail|${game?.situation}|$playing"
+        val key = "$title|$detail|${game?.situation}|$highlight|$playing"
 
         if (force || key != lastKey) {
             lastKey = key
+            val art = card.render(game, highlight)
             session.setMetadata(
                 MediaMetadataCompat.Builder()
                     .putString(MediaMetadataCompat.METADATA_KEY_MEDIA_ID, game?.id ?: "none")
@@ -125,9 +129,9 @@ class GamedayMediaService : MediaBrowserServiceCompat() {
                     .putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_TITLE, title)
                     .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, detail)
                     .putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_SUBTITLE, detail)
-                    .putString(MediaMetadataCompat.METADATA_KEY_ALBUM, game?.situation?.lastPlay ?: "Gameday")
-                    .putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, card.render(game))
-                    .putBitmap(MediaMetadataCompat.METADATA_KEY_DISPLAY_ICON, card.render(game))
+                    .putString(MediaMetadataCompat.METADATA_KEY_ALBUM, game?.lastPlay?.let(PlayText::short) ?: "Gameday")
+                    .putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, art)
+                    .putBitmap(MediaMetadataCompat.METADATA_KEY_DISPLAY_ICON, art)
                     .build()
             )
             session.setPlaybackState(
