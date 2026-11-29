@@ -15,6 +15,9 @@ car's Android Auto screen (built for a Ford SYNC + Nothing Phone 3a).
 - **Custom-drawn scoreboard**: team colors, timeouts, possession football, a field graphic with the line of scrimmage (blue) and first-down line (yellow), and a red-zone highlight.
 - **Favorite team**: Android Auto opens straight to their game. **Games** lists every game this week.
 - **Broadcast delay** (0–120 s): YouTube TV runs behind live, so the scoreboard waits to match what you hear. Set it on the phone, or nudge it from the car with **−10s / +10s**.
+- **Split view next to Maps**: Gameday is also a media app. Its card beside Google Maps shows the score as the title, the clock and down & distance as the subtitle, and a mini scoreboard as the album art. Play/pause on the card controls YouTube TV.
+
+  ![media card](app/src/test/snapshots/images/io.github.stinkyt.gameday_ScoreboardRenderTest_mediaCard.png)
 - **Phone preview**: the phone app shows the same scoreboard the car will. Tap it to flip through games.
 
 ## Install
@@ -25,9 +28,12 @@ car's Android Auto screen (built for a Ford SYNC + Nothing Phone 3a).
    - Open Android Auto settings (Settings → Connected devices → Connection preferences → Android Auto).
    - Scroll to **Version** and tap it about 10 times until developer mode unlocks.
    - ⋮ → **Developer settings** → turn on **Unknown sources**.
-   - Back in Android Auto settings → **Customize launcher** → make sure **Gameday** is checked.
-4. In the car: start the game on YouTube TV, then open **Gameday** from the Android Auto launcher.
-   Audio keeps playing; Gameday takes over the screen.
+   - Back in Android Auto settings → **Customize launcher** → make sure both **Gameday** icons are checked.
+4. For split view, give the card control of YouTube TV: in the Gameday phone app, tap **Grant notification access**.
+   If the switch is greyed out, go to Settings → Apps → Gameday → ⋮ → **Allow restricted settings** first.
+5. In the car, start the game on YouTube TV, then:
+   - **Full screen**: open the Gameday icon that goes straight to the scoreboard.
+   - **Beside Maps**: open the Gameday icon that shows a list of games, pick one, then switch back to Maps. The card stays in the split view.
 
 Every push that changes `android-auto-app/` builds a new APK through GitHub Actions
 (`.github/workflows/gameday-apk.yml`). New builds install over old ones because they share the same sideload key.
@@ -37,6 +43,8 @@ Every push that changes `android-auto-app/` builds a new APK through GitHub Acti
 - Android Auto only gives third-party apps fixed templates. Gameday registers as a **navigation** app,
   which is the one category that gets a raw drawing surface, and draws the scoreboard there instead of a map.
   This is why it's sideload-only (it can't go on the Play Store) and why a future Android Auto update could break it.
+- Split view has room for only one navigation app (Maps), so the full-screen scoreboard can't sit beside it.
+  Media mode is the way into split view. Gameday plays no audio itself; it only publishes the score as "now playing" info.
 - Scores come from ESPN's public scoreboard feed (`site.api.espn.com`). It's free and needs no key, but it's unofficial and could change.
   The feed is polled every 5 s while games are live and every 60 s otherwise.
 - `keystore/sideload.jks` is a throwaway signing key, committed so CI builds can update each other. It is not a Play Store key.
@@ -48,6 +56,8 @@ Every push that changes `android-auto-app/` builds a new APK through GitHub Acti
 | `data/EspnClient.kt` | Fetch + parse ESPN JSON |
 | `data/GameFeed.kt` | Polling and the delay buffer |
 | `ui/ScoreboardRenderer.kt` | Draws the scoreboard (used by the car and the phone preview) |
-| `car/` | Android Auto service, session, game list, scoreboard screen |
+| `car/` | Android Auto full-screen mode: service, session, game list, scoreboard screen |
+| `media/` | Split-view media-card mode + YouTube TV play/pause remote |
+| `ui/CardRenderer.kt` | Square mini scoreboard for the media card |
 | `phone/MainActivity.kt` | Phone settings + preview |
 | `app/src/test/…/ScoreboardRenderTest.kt` | Renders real game data to PNGs (`./gradlew recordPaparazziDebug`) |

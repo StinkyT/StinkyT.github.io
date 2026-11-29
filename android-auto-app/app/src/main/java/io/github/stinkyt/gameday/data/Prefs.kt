@@ -12,6 +12,13 @@ object Prefs {
     fun setFavoriteTeam(ctx: Context, abbr: String?) =
         ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putString("favorite", abbr).apply()
 
+    /** What the Android Auto media card follows: "team:BUF" or "event:<espn id>". */
+    fun cardTarget(ctx: Context): String? =
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString("cardTarget", null)
+
+    fun setCardTarget(ctx: Context, target: String?) =
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putString("cardTarget", target).apply()
+
     fun delaySeconds(ctx: Context): Int =
         ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getInt("delay", 40)
 

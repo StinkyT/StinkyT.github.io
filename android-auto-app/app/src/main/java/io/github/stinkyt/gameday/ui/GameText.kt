@@ -1,0 +1,36 @@
+package io.github.stinkyt.gameday.ui
+
+import io.github.stinkyt.gameday.data.Game
+import io.github.stinkyt.gameday.data.GameState
+
+/** Plain-text versions of the scoreboard, for the media card and lists. */
+object GameText {
+    private val labels = ScoreboardRenderer()
+
+    /** "BUF 21 – 17 KC" or "NE @ LAC" */
+    fun scoreLine(g: Game): String = when (g.state) {
+        GameState.PRE -> "${g.away.abbr} @ ${g.home.abbr}"
+        else -> "${g.away.abbr} ${g.away.score} – ${g.home.score} ${g.home.abbr}"
+    }
+
+    /** "Q3 4:12 · 3rd & 6 at KC 35", "Halftime", "Final", "Kickoff 4:05 PM" */
+    fun detailLine(g: Game): String {
+        val status = when (g.state) {
+            GameState.PRE -> "Kickoff ${labels.kickoffTime(g.shortDetail)}"
+            GameState.FINAL -> if (g.period > 4) "Final/OT" else "Final"
+            GameState.LIVE -> {
+                val d = g.shortDetail.lowercase()
+                when {
+                    "halftime" in d -> "Halftime"
+                    "end of" in d -> g.shortDetail
+                    else -> "${labels.periodLabel(g.period)} ${g.clock}".trim()
+                }
+            }
+        }
+        val sit = g.situation
+        return if (sit != null && sit.downDistance.isNotBlank()) {
+            val spot = if (sit.ballSpot.isNotBlank()) " at ${sit.ballSpot}" else ""
+            "$status · ${sit.downDistance}$spot"
+        } else status
+    }
+}

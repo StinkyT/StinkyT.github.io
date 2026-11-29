@@ -59,6 +59,19 @@ class ScoreboardRenderTest {
     @Test fun final() = snap(games.first { it.state == GameState.FINAL })
     @Test fun noGame() = snap(null, "No BUF game this week · tap Games", synced = false)
 
+    /** The square album art used in the split-view media card. */
+    @Test
+    fun mediaCard() {
+        val renderer = io.github.stinkyt.gameday.ui.CardRenderer(300)
+        val live = games.filter { it.state == GameState.LIVE }
+        val row = android.widget.LinearLayout(paparazzi.context)
+        listOf(live[0], live[4], games.first { it.state == GameState.PRE }, games.first { it.state == GameState.FINAL }).forEach { g ->
+            row.addView(android.widget.ImageView(paparazzi.context).apply { setImageBitmap(renderer.render(g)) },
+                android.widget.LinearLayout.LayoutParams(195, 195).apply { setMargins(4, 4, 4, 4) })
+        }
+        paparazzi.snapshot(row)
+    }
+
     private fun snap(game: Game?, message: String? = null, synced: Boolean = true) {
         val view = ScoreboardPreviewView(paparazzi.context).apply {
             this.game = game

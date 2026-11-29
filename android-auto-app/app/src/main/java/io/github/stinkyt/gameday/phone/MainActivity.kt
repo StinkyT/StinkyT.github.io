@@ -13,6 +13,8 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
+import android.widget.Button
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
@@ -21,6 +23,9 @@ import android.widget.TextView
 import io.github.stinkyt.gameday.data.GameFeed
 import io.github.stinkyt.gameday.data.NFL_TEAMS
 import io.github.stinkyt.gameday.data.Prefs
+import io.github.stinkyt.gameday.media.YouTubeTvRemote
+import io.github.stinkyt.gameday.ui.CardRenderer
+import io.github.stinkyt.gameday.ui.GameText
 import io.github.stinkyt.gameday.ui.ScoreboardRenderer
 
 class MainActivity : Activity() {
@@ -28,6 +33,13 @@ class MainActivity : Activity() {
     private lateinit var preview: ScoreboardPreviewView
     private lateinit var delayLabel: TextView
     private lateinit var previewHint: TextView
+    private lateinit var cardArt: ImageView
+    private lateinit var cardTitle: TextView
+    private lateinit var cardDetail: TextView
+    private lateinit var accessStatus: TextView
+    private lateinit var accessButton: Button
+    private val cardRenderer = CardRenderer()
+    private var lastCardKey: String? = null
     private val main = Handler(Looper.getMainLooper())
     /** Index into the sorted game list when the user taps the preview to browse games. */
     private var browseIndex = -1
@@ -109,6 +121,40 @@ class MainActivity : Activity() {
         }
         root.addView(seek, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(4) })
 
+        // Split view
+        root.addView(header("SPLIT VIEW (NEXT TO MAPS)"))
+        root.addView(text("Gameday also appears in Android Auto as a media app. Open that one, pick a game, and its card sits beside Google Maps:", 13f, GRAY))
+        val cardRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = rounded(CARD, BORDER)
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+        }
+        cardArt = ImageView(this)
+        cardRow.addView(cardArt, LinearLayout.LayoutParams(dp(84), dp(84)))
+        val cardText = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), 0, 0, 0)
+        }
+        cardTitle = text("", 17f, Color.WHITE).apply { typeface = Typeface.DEFAULT_BOLD }
+        cardDetail = text("", 13f, GRAY)
+        cardText.addView(cardTitle)
+        cardText.addView(cardDetail)
+        cardRow.addView(cardText, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        root.addView(cardRow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(8) })
+
+        root.addView(text("Play/pause on the card controls YouTube TV. That needs notification access (Gameday only uses it to find YouTube TV's player and never reads your notifications).", 13f, GRAY).padTop(12))
+        accessStatus = text("", 14f, Color.WHITE, mono = true).padTop(8)
+        root.addView(accessStatus)
+        accessButton = Button(this).apply {
+            text = "Grant notification access"
+            setOnClickListener {
+                startActivity(android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+            }
+        }
+        root.addView(accessButton)
+        root.addView(text("If the switch is greyed out (\"Restricted setting\"): Settings → Apps → Gameday → ⋮ → Allow restricted settings, then try again.", 12f, GRAY).padTop(4))
+
         // Setup
         root.addView(header("ONE-TIME SETUP IN ANDROID AUTO"))
         root.addView(
@@ -116,8 +162,10 @@ class MainActivity : Activity() {
                 "1. Settings → Apps → Android Auto → Additional settings in the app (or open Android Auto settings).\n" +
                     "2. Scroll to the bottom and tap \"Version\" 10 times to unlock developer mode.\n" +
                     "3. ⋮ menu → Developer settings → turn ON \"Unknown sources\".\n" +
-                    "4. Settings → Customize launcher → make sure Gameday is checked.\n" +
-                    "5. In the car: start YouTube TV, then open Gameday from the app launcher.",
+                    "4. Settings → Customize launcher → make sure both Gameday icons are checked.\n" +
+                    "5. In the car: start YouTube TV, then open Gameday.\n" +
+                    "   • Full-screen scoreboard: the Gameday icon that opens straight to the board.\n" +
+                    "   • Beside Maps: the Gameday icon that opens a list of games; pick one and go back to Maps.",
                 14f, Color.WHITE,
             ).apply { setLineSpacing(dp(4).toFloat(), 1f) }
         )
@@ -157,6 +205,19 @@ class MainActivity : Activity() {
         preview.footer = ScoreboardRenderer.Footer(delay, GameFeed.isSynced(), GameFeed.lastError)
         preview.invalidate()
         previewHint.text = if (games.isEmpty()) "" else "Tap the preview to flip through ${games.size} games."
+
+        // Media card preview
+        cardTitle.text = game?.let(GameText::scoreLine) ?: "Gameday"
+        cardDetail.text = game?.let(GameText::detailLine) ?: preview.message
+        val key = "${cardTitle.text}|${cardDetail.text}|${game?.situation}"
+        if (key != lastCardKey) {
+            lastCardKey = key
+            cardArt.setImageBitmap(cardRenderer.render(game))
+        }
+        val access = YouTubeTvRemote.hasAccess(this)
+        accessStatus.text = if (access) "✓ Card controls YouTube TV" else "✗ Card can't control YouTube TV yet"
+        accessStatus.setTextColor(if (access) Color.rgb(80, 200, 120) else GRAY)
+        accessButton.visibility = if (access) View.GONE else View.VISIBLE
     }
 
     // ---- tiny view helpers ----

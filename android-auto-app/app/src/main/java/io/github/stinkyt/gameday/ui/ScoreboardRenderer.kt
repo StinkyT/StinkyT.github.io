@@ -185,7 +185,7 @@ class ScoreboardRenderer {
         }
     }
 
-    private fun drawField(canvas: Canvas, game: Game, away: Int, home: Int, x: Float, y: Float, fw: Float, fh: Float, h: Float) {
+    fun drawField(canvas: Canvas, game: Game, away: Int, home: Int, x: Float, y: Float, fw: Float, fh: Float, h: Float) {
         val r = fh * 0.12f
         rect.set(x, y, x + fw, y + fh)
         fill.color = FIELD
@@ -226,6 +226,7 @@ class ScoreboardRenderer {
         text.color = LINE
         text.typeface = mono
         for (yd in 10..90 step 10) {
+            if (fh < 60f) break // too small to read (media card); lines alone are enough
             val label = (if (yd <= 50) yd else 100 - yd).toString()
             val lx = playX + playW * yd / 100f
             val half = text.measureText(label) / 2 + fh * 0.03f
@@ -286,7 +287,7 @@ class ScoreboardRenderer {
         text.textAlign = Paint.Align.LEFT
     }
 
-    private fun drawFootball(canvas: Canvas, cx: Float, cy: Float, r: Float) {
+    fun drawFootball(canvas: Canvas, cx: Float, cy: Float, r: Float) {
         rect.set(cx - r, cy - r * 0.62f, cx + r, cy + r * 0.62f)
         fill.color = BALL
         canvas.drawOval(rect, fill)
@@ -311,7 +312,7 @@ class ScoreboardRenderer {
         text.textAlign = Paint.Align.LEFT
     }
 
-    private fun periodLabel(p: Int) = when {
+    fun periodLabel(p: Int) = when {
         p <= 0 -> ""
         p <= 4 -> "Q$p"
         p == 5 -> "OT"
@@ -319,11 +320,11 @@ class ScoreboardRenderer {
     }
 
     /** "11/29 - 4:05 PM EST" -> "11/29" */
-    private fun kickoffDay(detail: String): String =
+    fun kickoffDay(detail: String): String =
         Regex("""\d{1,2}/\d{1,2}""").find(detail)?.value ?: ""
 
     /** "11/29 - 4:05 PM EST" -> "4:05 PM" */
-    private fun kickoffTime(detail: String): String =
+    fun kickoffTime(detail: String): String =
         Regex("""\d{1,2}:\d{2}\s?[AP]M""").find(detail)?.value ?: detail
 
     companion object {
