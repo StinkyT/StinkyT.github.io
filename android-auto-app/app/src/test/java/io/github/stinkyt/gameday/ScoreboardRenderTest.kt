@@ -1,0 +1,70 @@
+package io.github.stinkyt.gameday
+
+import android.widget.FrameLayout
+import app.cash.paparazzi.DeviceConfig
+import app.cash.paparazzi.Paparazzi
+import com.android.resources.Density
+import com.android.resources.ScreenOrientation
+import io.github.stinkyt.gameday.data.EspnClient
+import io.github.stinkyt.gameday.data.Game
+import io.github.stinkyt.gameday.data.GameState
+import io.github.stinkyt.gameday.phone.ScoreboardPreviewView
+import io.github.stinkyt.gameday.ui.ScoreboardRenderer
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+
+/**
+ * Parses a real ESPN scoreboard snapshot (Week 13, 2026) and renders games at a Ford SYNC-like
+ * 800x480 screen. Run `./gradlew recordPaparazziDebug` to write PNGs to app/src/test/snapshots/.
+ */
+class ScoreboardRenderTest {
+
+    @get:Rule
+    val paparazzi = Paparazzi(
+        deviceConfig = DeviceConfig.PIXEL_5.copy(
+            screenWidth = 800,
+            screenHeight = 480,
+            xdpi = 160,
+            ydpi = 160,
+            density = Density.MEDIUM,
+            orientation = ScreenOrientation.LANDSCAPE,
+            softButtons = false,
+        ),
+        showSystemUi = false,
+    )
+
+    private val games: List<Game> by lazy {
+        EspnClient.parse(javaClass.classLoader!!.getResource("scoreboard_live.json")!!.readText())
+    }
+
+    @Test
+    fun parsesYardLineConsistently() {
+        assertTrue(games.isNotEmpty())
+        games.filter { it.state == GameState.LIVE }.forEach { g ->
+            val sit = g.situation ?: return@forEach
+            // "<HOME> n" -> yardLine n; "<AWAY> n" -> 100 - n (ESPN measures from the home goal line).
+            val parts = sit.ballSpot.split(" ")
+            val n = parts.getOrNull(1)?.toIntOrNull() ?: return@forEach
+            val expected = if (parts[0] == g.home.abbr) n else 100 - n
+            assertEquals("${g.away.abbr}@${g.home.abbr} ${sit.ballSpot}", expected, sit.yardLine)
+        }
+    }
+
+    @Test fun live1() = snap(games.filter { it.state == GameState.LIVE }[0])
+    @Test fun live2() = snap(games.filter { it.state == GameState.LIVE }[1])
+    @Test fun live3() = snap(games.filter { it.state == GameState.LIVE }[4])
+    @Test fun pregame() = snap(games.first { it.state == GameState.PRE })
+    @Test fun final() = snap(games.first { it.state == GameState.FINAL })
+    @Test fun noGame() = snap(null, "No BUF game this week · tap Games", synced = false)
+
+    private fun snap(game: Game?, message: String? = null, synced: Boolean = true) {
+        val view = ScoreboardPreviewView(paparazzi.context).apply {
+            this.game = game
+            this.message = message
+            footer = ScoreboardRenderer.Footer(40, synced, null)
+        }
+        paparazzi.snapshot(FrameLayout(paparazzi.context).apply { addView(view) })
+    }
+}

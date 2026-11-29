@@ -1,0 +1,53 @@
+name: Build Gameday APK
+
+on:
+  push:
+    paths:
+      - "android-auto-app/**"
+      - ".github/workflows/gameday-apk.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android-auto-app
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Unit tests + scoreboard renders
+        run: ./gradlew testDebugUnitTest
+
+      - name: Build APK
+        run: ./gradlew assembleRelease
+
+      - name: Rename APK
+        run: cp app/build/outputs/apk/release/app-release.apk Gameday.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Gameday-apk
+          path: android-auto-app/Gameday.apk
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: gameday-v0.1.${{ github.run_number }}
+          name: Gameday 0.1.${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          body: |
+            Android Auto NFL scoreboard. Built from `${{ github.ref_name }}` @ ${{ github.sha }}.
+            On your phone, download **Gameday.apk** below and open it to install.
+          files: android-auto-app/Gameday.apk
+          make_latest: true
