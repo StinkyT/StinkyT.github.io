@@ -204,9 +204,11 @@ class MainActivity : Activity() {
                 "1. Settings → Apps → Android Auto → Additional settings in the app (or open Android Auto settings).\n" +
                     "2. Scroll to the bottom and tap \"Version\" 10 times to unlock developer mode.\n" +
                     "3. ⋮ menu → Developer settings → turn ON \"Unknown sources\".\n" +
-                    "4. Settings → Customize launcher → make sure Gameday is checked.\n" +
+                    "4. Settings → Customize launcher → check both Gameday entries (the card and the Board).\n" +
                     "5. Android Auto settings → Notifications: show message notifications on.\n" +
-                    "6. In the car: start YouTube TV, open Gameday, pick a game, go back to Maps.",
+                    "6. In the car: start YouTube TV.\n" +
+                    "   • Board: one screen with your game, all games and the delay buttons. Tap a game to follow it.\n" +
+                    "   • Card: open the Gameday media entry, then go back to Maps to keep the score beside the map.",
                 14f, Color.WHITE,
             ).apply { setLineSpacing(dp(4).toFloat(), 1f) }
         )

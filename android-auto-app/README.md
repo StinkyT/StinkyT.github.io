@@ -8,6 +8,7 @@ Built for a Ford SYNC + Nothing Phone 3a.
 - **Split-view card next to Maps**: Gameday is an Android Auto media app. Its card shows the score as the title, down & distance and the clock as the subtitle, and a mini scoreboard (status, teams, possession, field position) as the card art. The art is laid out for Android Auto's crop and text overlay. Play/pause on the card controls YouTube TV.
 
   ![split view card mock](app/src/test/snapshots/images/io.github.stinkyt.gameday_ScoreboardRenderTest_splitViewCardMock.png)
+- **Board (one screen)**: a separate Android Auto entry with the delay and −10s / +10s buttons in the header, the followed game (with the mini scoreboard) on top, and every other game below. Tap a game to follow it; the card and pop-ups switch to it too. While driving, Android Auto limits the list to about 6 rows.
 - **Big-play pop-ups**: scores and turnovers in the game you're following pop up over Maps like a text message, e.g. `TOUCHDOWN SEA · Walker 12-yd TD run · SEA 7 – 3 SF`. Gameday sends them silently, but Android Auto may still play its own message chime. They run while the Gameday card is open, or all game with **Start background alerts** in the phone app.
 - **Highlight on the card**: for about 30 s after a big play, the card subtitle and art show it.
 - **Broadcast delay** (0–120 s): YouTube TV runs behind live, so everything waits to match what you hear.
@@ -21,7 +22,7 @@ Built for a Ford SYNC + Nothing Phone 3a.
 2. In the phone app: pick a favorite team, set the delay, tap **Grant notification access** (lets the card control YouTube TV), and allow notifications.
 3. Android Auto settings (one time):
    - Tap **Version** about 10 times → ⋮ → **Developer settings** → **Unknown sources** on.
-   - Force-stop Android Auto (Settings → Apps → Android Auto), then **Customize launcher** → check **Gameday**.
+   - Force-stop Android Auto (Settings → Apps → Android Auto), then **Customize launcher** → check both Gameday entries.
    - Make sure message notifications are on in Android Auto's notification settings.
 4. In the car: start YouTube TV, open Gameday, pick a game, then go back to Maps.
    Use **Send test pop-up** in the phone app to check that pop-ups work.
@@ -43,6 +44,7 @@ Every push that changes `android-auto-app/` builds a release through GitHub Acti
 | `data/EspnClient.kt` | Fetch + parse ESPN JSON |
 | `data/GameFeed.kt` | Polling, the delay buffer, the followed game |
 | `data/Plays.kt` | Play rewriter, big-play detection, 30 s highlight timer |
+| `car/` | Board screen (one-screen list view) |
 | `media/` | Media card service + YouTube TV play/pause remote |
 | `alerts/` | Big-play pop-ups and the background alerts service |
 | `update/Updater.kt` | GitHub Releases check + installer |
