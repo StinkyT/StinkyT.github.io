@@ -12,6 +12,7 @@ import android.os.SystemClock
 import android.provider.Settings
 import androidx.car.app.connection.CarConnection
 import io.github.stinkyt.fade.data.Store
+import io.github.stinkyt.fade.limits.Limits
 import java.util.concurrent.CopyOnWriteArraySet
 
 /**
@@ -31,6 +32,10 @@ object FadeRuntime {
     private var lastNudgeAt = 0L
     private var nudged = ManualDue.NONE
 
+    /** How the phone is being dulled at the moment. */
+    var mode = GrayMode.MANUAL
+        private set
+
     /** What the user needs to flip by hand right now (only when Fade lacks the permission). */
     var manualDue = ManualDue.NONE
         private set
@@ -43,6 +48,7 @@ object FadeRuntime {
         started = true
         app = ctx.applicationContext
         engine = FadeEngine(Store.fadeConfig(app), Store.loadFadeState(app))
+        Limits.start(app) { engine.dayKey(it) }
 
         val now = System.currentTimeMillis()
         val lastSeen = Store.lastSeenAt(app)
@@ -97,7 +103,7 @@ object FadeRuntime {
         update()
     }
 
-    /** Shows gray for a few seconds so the user can check the permission works. */
+    /** Shows the gray (or the wash-out veil) for a few seconds so the user can see it works. */
     fun preview(ms: Long = 5_000) {
         previewUntil = System.currentTimeMillis() + ms
         update()
@@ -106,7 +112,7 @@ object FadeRuntime {
     fun addListener(l: () -> Unit) = listeners.add(l)
     fun removeListener(l: () -> Unit) = listeners.remove(l)
 
-    fun statusText(): String = FadeText.status(engine, Grayscale.hasPermission(app), manualDue)
+    fun statusText(): String = FadeText.status(engine, mode, manualDue)
 
     private fun setDue(due: ManualDue, now: Long) {
         manualDue = due
@@ -128,18 +134,40 @@ object FadeRuntime {
         engine.setPaused(carConnected && Store.pauseInCar(app), now)
         engine.tick(now)
         Store.saveFadeState(app, engine.state, now)
-        if (Grayscale.hasPermission(app)) {
-            Grayscale.adoptManual(app)
-            Grayscale.set(app, engine.isGray || now < previewUntil)
-            setDue(ManualDue.NONE, now)
-        } else {
-            // No permission yet: work out what the user should flip by hand, and remind them.
-            val isGray = Grayscale.isGrayNow(app)
-            val want = engine.isGray
-            if (want && isGray) Store.setManualGray(app, true)
-            if (!want && !isGray) Store.setManualGray(app, false)
-            setDue(Manual.due(want, isGray, Store.manualGray(app)), now)
+        val gray = engine.isGray
+        val previewing = now < previewUntil
+        mode = when {
+            Grayscale.hasPermission(app) -> GrayMode.AUTO
+            Store.veilEnabled(app) && Veil.canShow(app) -> GrayMode.VEIL
+            else -> GrayMode.MANUAL
         }
+        when (mode) {
+            GrayMode.AUTO -> {
+                Grayscale.adoptManual(app)
+                Grayscale.set(app, gray || previewing)
+                Veil.set(app, 0f)
+                setDue(ManualDue.NONE, now)
+            }
+            GrayMode.VEIL -> {
+                val strength = Store.veilStrength(app) / 100f
+                Veil.set(app, when {
+                    previewing -> strength
+                    gray -> Veil.alphaFor(strength, engine.overMs)
+                    else -> 0f
+                })
+                setDue(ManualDue.NONE, now)
+            }
+            GrayMode.MANUAL -> {
+                // Nothing Fade can do itself: work out what the user should flip, and remind them.
+                Veil.set(app, 0f)
+                val isGray = Grayscale.isGrayNow(app)
+                if (gray && isGray) Store.setManualGray(app, true)
+                if (!gray && !isGray) Store.setManualGray(app, false)
+                setDue(Manual.due(gray, isGray, Store.manualGray(app)), now)
+            }
+        }
+        Dimmer.set(app, gray && Store.dimEnabled(app))
+        Limits.setState(engine.screenOn, engine.paused)
         listeners.forEach { it() }
         if (engine.screenOn) {
             var next = TICK_MS

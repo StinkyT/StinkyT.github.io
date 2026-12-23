@@ -14,7 +14,15 @@ object Store {
 
     // --- Home layout ---
     fun loadHome(ctx: Context): HomeModel = HomeModel.fromJson(prefs(ctx).getString("home", null))
-    fun saveHome(ctx: Context, model: HomeModel) = prefs(ctx).edit().putString("home", model.toJson()).apply()
+    fun saveHome(ctx: Context, model: HomeModel) {
+        prefs(ctx).edit().putString("home", model.toJson()).apply()
+        homeStamp++
+    }
+
+    /** Goes up every time the home layout is saved, so caches know to re-read it. */
+    @Volatile
+    var homeStamp = 0
+        private set
     fun isFirstRun(ctx: Context) = !prefs(ctx).contains("home")
 
     // --- Look ---
@@ -85,4 +93,32 @@ object Store {
     fun setManualGray(ctx: Context, v: Boolean) {
         if (manualGray(ctx) != v) prefs(ctx).edit().putBoolean("manualGray", v).apply()
     }
+
+    // --- What happens when color time is up ---
+    fun veilEnabled(ctx: Context) = prefs(ctx).getBoolean("veil", false)
+    fun setVeilEnabled(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean("veil", v).apply()
+    /** Veil strength in percent: how solid the gray sheet gets. */
+    fun veilStrength(ctx: Context) = prefs(ctx).getInt("veilStrength", 50)
+    fun setVeilStrength(ctx: Context, v: Int) = prefs(ctx).edit().putInt("veilStrength", v).apply()
+    fun dimEnabled(ctx: Context) = prefs(ctx).getBoolean("dimScreen", false)
+    fun setDimEnabled(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean("dimScreen", v).apply()
+
+    // --- Brightness and timeout as they were before Fade dimmed the screen ---
+    fun dimByUs(ctx: Context) = prefs(ctx).getBoolean("dimByUs", false)
+    fun prevBrightness(ctx: Context) = prefs(ctx).getInt("prevBrightness", 128)
+    fun prevBrightnessMode(ctx: Context) = prefs(ctx).getInt("prevBrightnessMode", 1)
+    fun prevTimeout(ctx: Context) = prefs(ctx).getInt("prevTimeout", 60_000)
+    fun setDimByUs(ctx: Context, v: Boolean, brightness: Int = 0, mode: Int = 0, timeout: Int = 0) =
+        prefs(ctx).edit().apply {
+            putBoolean("dimByUs", v)
+            if (v) {
+                putInt("prevBrightness", brightness)
+                putInt("prevBrightnessMode", mode)
+                putInt("prevTimeout", timeout)
+            }
+        }.apply()
+
+    // --- App limits and pauses (see limits/LimitBook) ---
+    fun limitsJson(ctx: Context): String? = prefs(ctx).getString("limits", null)
+    fun setLimitsJson(ctx: Context, json: String) = prefs(ctx).edit().putString("limits", json).apply()
 }

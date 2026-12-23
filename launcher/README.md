@@ -17,6 +17,19 @@ plus a color timer that turns the whole phone black-and-white when you've been o
   - Paused while the phone is connected to Android Auto.
   - All three numbers are adjustable in Fade settings. By default they're locked while the phone is gray.
 
+- **When time is up** (pick what suits you in Fade settings)
+  - *Real grayscale*: needs the one-time grant below; otherwise Fade reminds you to flip the switch by hand.
+  - *Wash-out veil*: a gray haze over the whole screen that drains color and contrast. One toggle
+    ("Display over other apps"), no ADB. Not true black-and-white.
+  - *Dim*: brightness to minimum and a 15-second screen timeout until color returns ("Modify system settings").
+- **App limits**: minutes per day for an app or a whole folder. When spent, a "used up" screen covers
+  the app until 4 AM. Needs "Usage access" and "Display over other apps".
+- **Pause before opening**: chosen apps make you wait, 5 seconds longer with each open that day.
+  Works from Fade with no permission; with the two above it also catches opens from elsewhere.
+
+If one of those permission switches is greyed out (Android does this to sideloaded apps), open
+Fade's App info, tap ⋮ and choose "Allow restricted settings".
+
 Gestures: swipe up for apps, swipe down for notifications, long-press an app for options,
 long-press empty space (or tap the color line under the date) for settings, tap the clock for alarms.
 
@@ -57,6 +70,8 @@ Later updates install from inside the app: Fade settings → Updates.
 - `fade/FadeRuntime.kt`: listens for screen on/off, ticks the engine, and flips grayscale.
 - `fade/Grayscale.kt`: writes Android's color-correction setting (grayscale mode) and restores what was there before.
 - `fade/Manual.kt`, `fade/Nudge.kt`: the flip-it-yourself reminders used until the permission is granted.
+- `fade/Veil.kt`, `fade/Dimmer.kt`: the wash-out overlay and the brightness/timeout effect.
+- `limits/`: daily limits and pauses (`LimitBook` rules, `Foreground` app detection, `Limits` runtime, `GateView`/`Blocker` screens).
 - `fade/FadeService.kt`: a small foreground service so the timer keeps running behind other apps.
 - `data/`: installed apps (`Apps.kt`), the pinned list and folders (`HomeModel.kt`), saved settings (`Store.kt`).
 - `home/`: the home screen (`HomeActivity`, `HomeView`), the app list (`DrawerView`), swipe detection.

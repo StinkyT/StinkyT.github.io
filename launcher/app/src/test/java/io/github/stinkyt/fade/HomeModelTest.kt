@@ -8,6 +8,8 @@ import io.github.stinkyt.fade.fade.FadeConfig
 import io.github.stinkyt.fade.fade.FadeEngine
 import io.github.stinkyt.fade.fade.FadeState
 import io.github.stinkyt.fade.fade.FadeText
+import io.github.stinkyt.fade.fade.GrayMode
+import io.github.stinkyt.fade.fade.Veil
 import io.github.stinkyt.fade.fade.Manual
 import io.github.stinkyt.fade.fade.ManualDue
 import io.github.stinkyt.fade.update.Updater
@@ -121,20 +123,26 @@ class HomeModelTest {
         val e = FadeEngine(FadeConfig(true, 20 * min, 10 * min, 90 * min), FadeState())
         var t = 1_800_000_000_000L
         e.onScreenOn(t)
-        assertEquals("Color · 20 min left · 1 hr 30 min today", FadeText.status(e, true))
-        assertEquals("Color · 20 min left · 1 hr 30 min today", FadeText.status(e, false))
+        assertEquals("Color · 20 min left · 1 hr 30 min today", FadeText.status(e, GrayMode.AUTO))
+        assertEquals("Color · 20 min left · 1 hr 30 min today", FadeText.status(e, GrayMode.MANUAL))
         repeat(21 * 4) { t += 15_000; e.tick(t) }
-        assertEquals("Gray · screen off for 10 min brings color back", FadeText.status(e, true))
+        assertEquals("Gray · screen off for 10 min brings color back", FadeText.status(e, GrayMode.AUTO))
         // Without the permission, the line asks for the switch to be flipped by hand.
-        assertEquals("Color time is up · tap to switch to gray", FadeText.status(e, false, Manual.due(true, false, false)))
-        assertEquals("Gray · screen off for 10 min brings color back", FadeText.status(e, false, Manual.due(true, true, true)))
+        assertEquals("Color time is up · tap to switch to gray", FadeText.status(e, GrayMode.MANUAL, Manual.due(true, false, false)))
+        assertEquals("Gray · screen off for 10 min brings color back", FadeText.status(e, GrayMode.MANUAL, Manual.due(true, true, true)))
+        assertEquals("Washed out · screen off for 10 min brings color back", FadeText.status(e, GrayMode.VEIL))
+        // The veil starts at 60% of its strength and is at full strength ten minutes later.
+        assertEquals(min, e.overMs)
+        assertEquals(0.30f, Veil.alphaFor(0.5f, 0), 0.001f)
+        assertEquals(0.40f, Veil.alphaFor(0.5f, 5 * min), 0.001f)
+        assertEquals(0.50f, Veil.alphaFor(0.5f, Long.MAX_VALUE), 0.001f)
         e.setPaused(true, t)
-        assertEquals("Color timer paused for Android Auto", FadeText.status(e, true))
+        assertEquals("Color timer paused for Android Auto", FadeText.status(e, GrayMode.AUTO))
         e.setPaused(false, t)
         e.state.dayUsedMs = 90 * min
-        assertEquals("Gray until 4 AM · today's color is used up", FadeText.status(e, true))
+        assertEquals("Gray until 4 AM · today's color is used up", FadeText.status(e, GrayMode.AUTO))
         e.config = e.config.copy(enabled = false)
-        assertEquals("Color timer off", FadeText.status(e, true))
+        assertEquals("Color timer off", FadeText.status(e, GrayMode.AUTO))
         assertFalse(e.isGray)
     }
 
@@ -149,7 +157,7 @@ class HomeModelTest {
         val min = 60_000L
         val e = FadeEngine(FadeConfig(true, 20 * min, 10 * min, 0), FadeState())
         e.onScreenOn(1_800_000_000_000L)
-        assertEquals("Break done · tap to switch color back on", FadeText.status(e, false, ManualDue.TO_COLOR))
+        assertEquals("Break done · tap to switch color back on", FadeText.status(e, GrayMode.MANUAL, ManualDue.TO_COLOR))
     }
 
     @Test

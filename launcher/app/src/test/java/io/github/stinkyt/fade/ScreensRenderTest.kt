@@ -109,4 +109,14 @@ class ScreensRenderTest {
             addView(io.github.stinkyt.fade.settings.AppPickerView(context, entries, media.apps.toSet()))
         })
     }
+
+    @Test
+    fun gatePause() = paparazzi.snapshot(io.github.stinkyt.fade.limits.GateView(paparazzi.context).apply {
+        showPause("Instagram", 25, 2, {}, {})
+    })
+
+    @Test
+    fun gateBlocked() = paparazzi.snapshot(io.github.stinkyt.fade.limits.GateView(paparazzi.context).apply {
+        showBlocked("YouTube", "Today's 30 minutes are used up.") {}
+    })
 }

@@ -94,6 +94,14 @@ class FadeEngine(
 
     val isGray: Boolean get() = reason != GrayReason.NONE
 
+    /** How long the user has kept going since the phone should have gone gray. */
+    val overMs: Long
+        get() = when (reason) {
+            GrayReason.NONE -> 0
+            GrayReason.DAILY -> Long.MAX_VALUE
+            GrayReason.SESSION -> state.sessionUsedMs - config.sessionLimitMs
+        }
+
     val sessionLeftMs: Long get() = (config.sessionLimitMs - state.sessionUsedMs).coerceAtLeast(0)
 
     /** null when there is no daily limit. */

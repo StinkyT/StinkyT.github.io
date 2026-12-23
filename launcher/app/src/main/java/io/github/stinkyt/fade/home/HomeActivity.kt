@@ -28,6 +28,10 @@ import io.github.stinkyt.fade.fade.FadeRuntime
 import io.github.stinkyt.fade.fade.FadeService
 import io.github.stinkyt.fade.fade.Grayscale
 import io.github.stinkyt.fade.fade.ManualDue
+import io.github.stinkyt.fade.limits.Blocker
+import io.github.stinkyt.fade.limits.GateView
+import io.github.stinkyt.fade.limits.LimitDialogs
+import io.github.stinkyt.fade.limits.Limits
 import io.github.stinkyt.fade.settings.SettingsActivity
 import java.util.concurrent.Executors
 
@@ -37,6 +41,8 @@ class HomeActivity : Activity() {
     private lateinit var scrim: View
     private lateinit var home: HomeView
     private lateinit var drawer: DrawerView
+    private lateinit var gate: GateView
+    private var gateOpen = false
     private lateinit var model: HomeModel
 
     private var apps: List<AppInfo> = emptyList()
@@ -72,6 +78,8 @@ class HomeActivity : Activity() {
         root.addView(scrim, fill)
         root.addView(home, FrameLayout.LayoutParams(fill))
         root.addView(drawer, FrameLayout.LayoutParams(fill))
+        gate = GateView(this).apply { visibility = View.GONE }
+        root.addView(gate, FrameLayout.LayoutParams(fill))
         setContentView(root)
 
         // Keep text clear of the status bar, the gesture bar and the keyboard.
@@ -81,12 +89,15 @@ class HomeActivity : Activity() {
             val ime = insets.getInsets(WindowInsets.Type.ime())
             home.setPadding(home.paddingLeft, homeTop + bars.top, home.paddingRight, bars.bottom)
             drawer.setPadding(0, bars.top, 0, maxOf(bars.bottom, ime.bottom))
+            gate.setPadding(gate.paddingLeft, gate.paddingLeft + bars.top, gate.paddingRight, gate.paddingLeft + bars.bottom)
             insets
         }
 
-        root.onSwipeUp = { if (!drawerOpen && home.atBottom()) openDrawer() }
+        root.onSwipeUp = { if (!gateOpen && !drawerOpen && home.atBottom()) openDrawer() }
         root.onSwipeDown = {
-            if (drawerOpen) {
+            if (gateOpen) {
+                // The gate is up: no gestures behind it.
+            } else if (drawerOpen) {
                 if (drawer.atTop()) closeDrawer()
             } else if (home.atTop()) {
                 openNotifications()
@@ -117,6 +128,7 @@ class HomeActivity : Activity() {
     override fun onStart() {
         super.onStart()
         FadeService.start(this)
+        Limits.recheck()
         FadeRuntime.addListener(statusListener)
         statusListener()
     }
@@ -132,6 +144,7 @@ class HomeActivity : Activity() {
     override fun onStop() {
         super.onStop()
         FadeRuntime.removeListener(statusListener)
+        closeGate()
         closeDrawer(animate = false)
         home.closeFolder()
     }
@@ -145,6 +158,7 @@ class HomeActivity : Activity() {
     /** Home pressed while already on home: back to the top. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        closeGate()
         closeDrawer()
         home.closeFolder()
         home.scrollToTop()
@@ -153,6 +167,7 @@ class HomeActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         when {
+            gateOpen -> closeGate()
             drawerOpen -> closeDrawer()
             home.openFolderId != null -> home.closeFolder()
             // Otherwise stay put: there is nothing behind the home screen.
@@ -197,9 +212,45 @@ class HomeActivity : Activity() {
         render()
     }
 
+    /** Opens an app, unless today's limit is spent, and after its pause if it has one. */
     private fun launch(app: AppInfo) {
         drawer.hideKeyboard()
+        val pkg = app.packageName
+        val reason = Limits.blocked(pkg)
+        if (reason != null) {
+            openGate()
+            gate.showBlocked(app.label, reason) { closeGate() }
+            return
+        }
+        val wait = Limits.pauseDelay(pkg)
+        if (wait > 0) {
+            openGate()
+            gate.showPause(app.label, wait, Limits.book.opens[pkg] ?: 0,
+                onDone = {
+                    Limits.passed(pkg)
+                    closeGate()
+                    start(app)
+                },
+                onCancel = { closeGate() })
+            return
+        }
+        start(app)
+    }
+
+    private fun start(app: AppInfo) {
         if (!Apps.launch(this, app)) Toast.makeText(this, "Couldn't open ${app.label}", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun openGate() {
+        gateOpen = true
+        gate.visibility = View.VISIBLE
+    }
+
+    private fun closeGate() {
+        if (!gateOpen) return
+        gateOpen = false
+        gate.stop()
+        gate.visibility = View.GONE
     }
 
     private fun userSuffix(user: UserHandle): String {
@@ -265,6 +316,8 @@ class HomeActivity : Activity() {
                 save()
             },
             "Add to folder…" to { chooseFolder(app) },
+            limitItem(app),
+            pauseItem(app),
             "Hide from this list" to {
                 model.hidden.add(app.key)
                 save()
@@ -281,6 +334,8 @@ class HomeActivity : Activity() {
             "Move up" to { model.move(index, -1); save() },
             "Move down" to { model.move(index, 1); save() },
             "Unpin from home" to { model.unpin(app.key); save() },
+            limitItem(app),
+            pauseItem(app),
             "App info" to { Apps.openInfo(this, app) },
         )
     }
@@ -288,6 +343,8 @@ class HomeActivity : Activity() {
     private fun folderAppMenu(app: AppInfo, folderId: String) {
         menu(app.label,
             "Remove from folder" to { model.removeFromFolder(folderId, app.key); save() },
+            limitItem(app),
+            pauseItem(app),
             "App info" to { Apps.openInfo(this, app) },
         )
     }
@@ -298,6 +355,9 @@ class HomeActivity : Activity() {
             "Rename" to { askFolderName("Rename folder", folder.name) { folder.name = it; save() } },
             "Move up" to { model.move(index, -1); save() },
             "Move down" to { model.move(index, 1); save() },
+            (Limits.book.folderLimits[folder.id]?.let { "Daily limit: $it min…" } ?: "Daily limit…") to {
+                LimitDialogs.forFolder(this, folder.id, folder.name) { needsWatching() }
+            },
             "Delete folder" to {
                 AlertDialog.Builder(this)
                     .setMessage("Delete the folder \"${folder.name}\"? The apps in it stay installed.")
@@ -306,6 +366,30 @@ class HomeActivity : Activity() {
                     .show()
             },
         )
+    }
+
+    private fun limitItem(app: AppInfo): Pair<String, () -> Unit> {
+        val current = Limits.book.appLimits[app.packageName]
+        return (if (current != null) "Daily limit: $current min…" else "Daily limit…") to {
+            LimitDialogs.forApp(this, app.packageName, app.label) { needsWatching() }
+        }
+    }
+
+    private fun pauseItem(app: AppInfo): Pair<String, () -> Unit> {
+        val on = app.packageName in Limits.book.pauseApps
+        return (if (on) "Pause before opening: on" else "Pause before opening: off") to {
+            if (on) Limits.book.pauseApps.remove(app.packageName) else Limits.book.pauseApps.add(app.packageName)
+            Limits.changed()
+            Toast.makeText(this, if (on) "${app.label} opens straight away" else "${app.label} now makes you wait",
+                Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    /** Limits only count time if Fade can see which app is open: point the user at the switch. */
+    private fun needsWatching() {
+        if (Limits.book.hasLimits && (!Limits.canWatch() || !Blocker.canShow(this))) {
+            Toast.makeText(this, "Limits need two permissions. Open Fade settings → App limits.", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun chooseFolder(app: AppInfo) {

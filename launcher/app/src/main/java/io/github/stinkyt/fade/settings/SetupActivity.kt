@@ -53,6 +53,8 @@ class SetupActivity : PageActivity() {
 
         para("Android won't let an app turn the whole screen gray on its own. " +
             "Start with A, which works right away. Do B when you have ten minutes and Fade takes over the switch.")
+        para("Want something with no setup? Go back and turn on the wash-out veil instead: " +
+            "a gray haze that needs just one toggle.")
         manualPath()
         automaticPath()
     }

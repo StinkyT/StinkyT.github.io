@@ -18,12 +18,17 @@ import io.github.stinkyt.fade.data.Apps
 import io.github.stinkyt.fade.data.HomeItem
 import io.github.stinkyt.fade.data.HomeModel
 import io.github.stinkyt.fade.data.Store
+import io.github.stinkyt.fade.fade.Dimmer
 import io.github.stinkyt.fade.fade.FadeRuntime
 import io.github.stinkyt.fade.fade.FadeService
 import io.github.stinkyt.fade.fade.FadeText
 import io.github.stinkyt.fade.fade.Grayscale
 import io.github.stinkyt.fade.fade.ManualDue
+import io.github.stinkyt.fade.fade.Veil
 import io.github.stinkyt.fade.home.askFolderName
+import io.github.stinkyt.fade.limits.Blocker
+import io.github.stinkyt.fade.limits.LimitDialogs
+import io.github.stinkyt.fade.limits.Limits
 import io.github.stinkyt.fade.update.Updater
 import kotlin.concurrent.thread
 
@@ -51,6 +56,9 @@ class SettingsActivity : PageActivity() {
     override fun onResume() {
         super.onResume()
         FadeRuntime.addListener(listener)
+        // A permission may have been switched on while we were away.
+        FadeRuntime.reloadConfig()
+        Limits.recheck()
         build()
     }
 
@@ -61,6 +69,7 @@ class SettingsActivity : PageActivity() {
 
     private fun build() {
         clearPage()
+        hintShown = false
         wasGray = FadeRuntime.engine.isGray
         hadPermission = Grayscale.hasPermission(this)
         shownDue = FadeRuntime.manualDue
@@ -71,6 +80,8 @@ class SettingsActivity : PageActivity() {
         homeSection()
         layoutSection()
         timerSection()
+        effectsSection()
+        limitsSection()
         lookSection()
         updateSection()
 
@@ -118,12 +129,6 @@ class SettingsActivity : PageActivity() {
             button("Open the gray switch") { Grayscale.openSwitch(this) }
         }
 
-        if (!hadPermission) {
-            para("Fade can't flip the gray switch by itself yet, so it tells you when to flip it by hand. " +
-                "A one-time setup on the phone makes it automatic.")
-            button("Set up the gray switch") { startActivity(Intent(this, SetupActivity::class.java)) }
-        }
-
         val locked = wasGray && Store.strict(this)
         if (locked) {
             para("The phone is gray, so these are locked. They unlock when color comes back.")
@@ -149,12 +154,212 @@ class SettingsActivity : PageActivity() {
             Store.setPauseInCar(this, it)
             FadeRuntime.reloadConfig()
         }
-        toggle("Lock these settings while gray", Store.strict(this), !locked) {
+        toggle("Strict: no loosening while gray or once a limit is used up", Store.strict(this), !locked) {
             Store.setStrict(this, it)
         }
+    }
+
+    // --- What happens when time is up ---
+
+    private fun effectsSection() {
+        header("When color time is up")
+        val locked = wasGray && Store.strict(this)
+
         if (hadPermission) {
-            button("Preview gray for 5 seconds") { FadeRuntime.preview() }
+            para("✓ Real grayscale: Fade turns the whole screen black-and-white by itself.")
+        } else {
+            para("Real grayscale needs a one-time grant. Until then Fade reminds you to flip the switch by hand, " +
+                "or you can use the wash-out veil below, which needs no setup beyond one toggle.")
+            button("Set up real grayscale") { startActivity(Intent(this, SetupActivity::class.java)) }
+
+            val canVeil = Veil.canShow(this)
+            toggle("Wash-out veil", Store.veilEnabled(this), !locked) {
+                Store.setVeilEnabled(this, it)
+                FadeRuntime.reloadConfig()
+                if (it && !Veil.canShow(this)) openAppSetting(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)
+                build()
+            }
+            para("A gray haze over everything that drains color and contrast. It starts lighter and reaches " +
+                "full strength after ten more minutes. Not true black-and-white, and it doesn't cover the " +
+                "status bar or keyboard.")
+            if (Store.veilEnabled(this)) {
+                if (!canVeil) {
+                    para("Needs: Display over other apps.")
+                    button("Allow display over other apps") { openAppSetting(Settings.ACTION_MANAGE_OVERLAY_PERMISSION) }
+                }
+                stepper("Veil strength", VEIL_STEPS, Store.veilStrength(this), !locked,
+                    "Higher is duller and harder to read.", { "$it%" }) {
+                    Store.setVeilStrength(this, it)
+                }
+            }
         }
+        if (hadPermission || (Store.veilEnabled(this) && Veil.canShow(this))) {
+            button("Preview for 5 seconds") { FadeRuntime.preview() }
+        }
+
+        toggle("Dim the screen and sleep after 15 seconds", Store.dimEnabled(this), !locked) {
+            Store.setDimEnabled(this, it)
+            FadeRuntime.reloadConfig()
+            if (it && !Dimmer.canWrite(this)) openAppSetting(Settings.ACTION_MANAGE_WRITE_SETTINGS)
+            build()
+        }
+        para("Brightness drops to minimum when time is up and comes back with color. You can still drag it up by hand.")
+        if (Store.dimEnabled(this) && !Dimmer.canWrite(this)) {
+            para("Needs: Modify system settings.")
+            button("Allow modifying system settings") { openAppSetting(Settings.ACTION_MANAGE_WRITE_SETTINGS) }
+        }
+        if ((Store.veilEnabled(this) && !hadPermission && !Veil.canShow(this)) ||
+            (Store.dimEnabled(this) && !Dimmer.canWrite(this))) restrictedHint()
+    }
+
+    // --- App limits and pauses ---
+
+    private fun limitsSection() {
+        val book = Limits.book
+        val folders = Limits.folders()
+        book.pruneFolders(folders.keys)
+        header("App limits")
+        para("Give an app, or a whole folder, a number of minutes a day. When they're gone a \"used up\" screen " +
+            "covers the app until 4 AM. Not counted while connected to Android Auto.")
+
+        val watch = Limits.canWatch()
+        val overlay = Blocker.canShow(this)
+        if (!watch) {
+            para("Needs: Usage access, so Fade can see which app is open.")
+            button("Allow usage access") { openAppSetting(Settings.ACTION_USAGE_ACCESS_SETTINGS) }
+        }
+        if (!overlay) {
+            para("Needs: Display over other apps, to cover an app that's out of time.")
+            button("Allow display over other apps") { openAppSetting(Settings.ACTION_MANAGE_OVERLAY_PERMISSION) }
+        }
+        if (!watch || !overlay) restrictedHint()
+
+        for ((pkg, minutes) in book.appLimits.toSortedMap(compareBy { Limits.label(it).lowercase() })) {
+            val label = Limits.label(pkg)
+            button("$label · ${LimitDialogs.progress(book.used(pkg), minutes)}") {
+                LimitDialogs.forApp(this, pkg, label) { build() }
+            }
+        }
+        for ((id, minutes) in book.folderLimits) {
+            val folder = folders[id] ?: continue
+            button("Folder: ${folder.name} · ${LimitDialogs.progress(book.folderUsed(folder), minutes)}") {
+                LimitDialogs.forFolder(this, id, folder.name) { build() }
+            }
+        }
+        button("Limit apps…") { pickLimitApps() }
+        if (folders.isNotEmpty()) {
+            button("Limit a folder…") {
+                val ids = folders.keys.toList()
+                AlertDialog.Builder(this)
+                    .setTitle("Which folder?")
+                    .setItems(ids.map { folders[it]!!.name }.toTypedArray()) { _, which ->
+                        LimitDialogs.forFolder(this, ids[which], folders[ids[which]]!!.name) { build() }
+                    }
+                    .show()
+            }
+        }
+
+        header("Pause before opening")
+        para("Chosen apps make you wait before they open, 5 seconds longer each time you open them that day. " +
+            "Works from Fade with no permission; with the two above it also catches opens from notifications and recents.")
+        button("Apps that make you wait… (${book.pauseApps.size})") { pickPauseApps() }
+        stepper("Starting wait", PAUSE_STEPS, book.pauseSeconds, true, "The first open of the day waits this long.",
+            { "$it sec" }) {
+            book.pauseSeconds = it
+            Limits.changed()
+        }
+    }
+
+    /** One checklist entry per installed app (not per launcher icon), keyed by package. */
+    private fun packageEntries(note: (String) -> String?): List<AppPickerView.Entry> =
+        Apps.load(this).distinctBy { it.packageName }.map { AppPickerView.Entry(it.packageName, it.label, note(it.packageName)) }
+
+    private fun pickLimitApps() {
+        val book = Limits.book
+        thread {
+            val entries = packageEntries { pkg -> book.appLimits[pkg]?.let { "$it min" } }
+            runOnUiThread {
+                if (isDestroyed || isFinishing) return@runOnUiThread
+                val before = book.appLimits.keys.toSet()
+                val picker = AppPickerView(this, entries, before)
+                AlertDialog.Builder(this)
+                    .setTitle("Apps with a daily limit")
+                    .setView(picker)
+                    .setPositiveButton("Next") { _, _ ->
+                        val shown = entries.map { it.key }.toSet()
+                        val strict = Store.strict(this)
+                        // Unticked apps lose their limit, except ones already spent today in strict mode.
+                        val kept = before.filter { it in shown && it !in picker.checked && strict && book.appSpent(it) }
+                        before.filter { it in shown && it !in picker.checked && it !in kept }.forEach { book.appLimits.remove(it) }
+                        val added = picker.checked.filter { it !in before }
+                        if (kept.isNotEmpty()) {
+                            Toast.makeText(this, "Kept ${kept.size} that are used up for today.", Toast.LENGTH_LONG).show()
+                        }
+                        if (added.isEmpty()) {
+                            Limits.changed()
+                            build()
+                        } else {
+                            val what = if (added.size == 1) Limits.label(added[0]) else "${added.size} apps (each)"
+                            LimitDialogs.choose(this, "Daily limit for $what", null, false) { minutes ->
+                                if (minutes != null) added.forEach { book.appLimits[it] = minutes }
+                                Limits.changed()
+                                build()
+                            }
+                            Limits.changed()
+                            build()
+                        }
+                    }
+                    .setNegativeButton("Cancel", null)
+                    .show()
+            }
+        }
+    }
+
+    private fun pickPauseApps() {
+        val book = Limits.book
+        thread {
+            val entries = packageEntries { null }
+            runOnUiThread {
+                if (isDestroyed || isFinishing) return@runOnUiThread
+                val picker = AppPickerView(this, entries, book.pauseApps.toSet())
+                AlertDialog.Builder(this)
+                    .setTitle("Apps that make you wait")
+                    .setView(picker)
+                    .setPositiveButton("Save") { _, _ ->
+                        val shown = entries.map { it.key }.toSet()
+                        book.pauseApps.removeAll { it in shown && it !in picker.checked }
+                        book.pauseApps.addAll(picker.checked)
+                        Limits.changed()
+                        build()
+                    }
+                    .setNegativeButton("Cancel", null)
+                    .show()
+            }
+        }
+    }
+
+    /** Opens one of Android's per-app permission screens for Fade. */
+    private fun openAppSetting(action: String) {
+        val uri = android.net.Uri.parse("package:$packageName")
+        try {
+            startActivity(Intent(action, uri))
+        } catch (e: Exception) {
+            try {
+                startActivity(Intent(action))
+            } catch (e2: Exception) {
+                Toast.makeText(this, "Couldn't open that setting", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private var hintShown = false
+
+    /** Sideloaded apps sometimes get these switches greyed out; say how to unlock them, once per page. */
+    private fun restrictedHint() {
+        if (hintShown) return
+        hintShown = true
+        para("If a switch is greyed out, open Fade's App info, tap ⋮ in the corner and choose \"Allow restricted settings\".")
+        button("Open Fade's App info") { openAppSetting(Settings.ACTION_APPLICATION_DETAILS_SETTINGS) }
     }
 
     // --- Look ---
@@ -332,7 +537,11 @@ class SettingsActivity : PageActivity() {
     }
 
     /** "Label   [-] 20 min [+]" moving through [steps]; 0 reads as "Off". */
-    private fun stepper(label: String, steps: List<Int>, current: Int, enabled: Boolean, help: String, onChange: (Int) -> Unit) {
+    private fun stepper(
+        label: String, steps: List<Int>, current: Int, enabled: Boolean, help: String,
+        format: (Int) -> String = { if (it == 0) "Off" else FadeText.duration(it) },
+        onChange: (Int) -> Unit,
+    ) {
         var index = steps.indexOfFirst { it >= current }.let { if (it < 0) steps.lastIndex else it }
         if (current == 0 && steps.first() == 0) index = 0
         val value = TextView(this).apply {
@@ -342,7 +551,7 @@ class SettingsActivity : PageActivity() {
             minWidth = dp(96)
         }
         fun show() {
-            value.text = if (steps[index] == 0) "Off" else FadeText.duration(steps[index])
+            value.text = format(steps[index])
         }
         fun step(delta: Int) {
             val next = (index + delta).coerceIn(0, steps.lastIndex)
@@ -384,6 +593,8 @@ class SettingsActivity : PageActivity() {
     private companion object {
         val SESSION_STEPS = listOf(5, 10, 15, 20, 25, 30, 40, 45, 60, 90, 120)
         val BREAK_STEPS = listOf(2, 5, 10, 15, 20, 30, 45, 60)
+        val VEIL_STEPS = listOf(30, 40, 50, 60, 70)
+        val PAUSE_STEPS = listOf(5, 10, 15, 20, 30, 45, 60)
         val DAILY_STEPS = listOf(0, 30, 45, 60, 75, 90, 120, 150, 180, 240, 300, 360)
     }
 }

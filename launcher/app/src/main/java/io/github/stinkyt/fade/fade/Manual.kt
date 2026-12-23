@@ -1,5 +1,15 @@
 package io.github.stinkyt.fade.fade
 
+/** How the phone gets dulled when color time is up. */
+enum class GrayMode {
+    /** Fade flips Android's real grayscale switch (needs the one-time grant). */
+    AUTO,
+    /** Fade lays a gray wash-out sheet over the screen. */
+    VEIL,
+    /** Fade can only remind the user to flip the switch by hand. */
+    MANUAL,
+}
+
 /** What the user needs to do by hand when Fade can't flip the gray switch itself. */
 enum class ManualDue { NONE, TO_GRAY, TO_COLOR }
 
