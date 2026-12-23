@@ -26,17 +26,21 @@ long-press empty space (or tap the color line under the date) for settings, tap 
    <https://github.com/StinkyT/StinkyT.github.io/releases> and download `Fade.apk`, or from a PC:
    `adb install -r Fade.apk`
 2. Open **Fade settings** from your app list and tap **Make Fade my home screen**.
-3. One-time step for the color timer. Android only lets an app switch the whole screen to
-   grayscale if you grant it from a computer. With the phone plugged in and USB debugging on:
+3. Set up the gray switch: Fade settings → **Set up the gray switch** walks you through it. Android
+   won't let an app turn the whole screen gray on its own, so there are two ways:
 
-   ```
-   adb shell pm grant io.github.stinkyt.fade android.permission.WRITE_SECURE_SETTINGS
-   ```
+   - **A. Flip it yourself (works right away).** Fade shows a silent reminder when your color time
+     is up and when your break has earned it back; you flip Android's Color correction switch
+     (set to Grayscale), ideally from a Quick Settings tile.
+   - **B. Make it automatic (one time).** Turn on Developer options and Wireless debugging, then run
+     one command from an ADB shell app on the phone such as LADB:
 
-   Then tap **Preview gray for 5 seconds** in Fade settings to confirm it works.
+     ```
+     pm grant io.github.stinkyt.fade android.permission.WRITE_SECURE_SETTINGS
+     ```
 
-   No PC handy? Turn on Developer options → Wireless debugging and run the same `pm grant …` line
-   (without `adb shell`) from an on-phone ADB shell app such as LADB or Shizuku with a terminal.
+     Or from a computer with the phone plugged in: put `adb shell` in front of the same line.
+     After that Fade flips gray and color by itself.
 
 Later updates install from inside the app: Fade settings → Updates.
 
@@ -52,10 +56,12 @@ Later updates install from inside the app: Fade settings → Updates.
 - `fade/FadeEngine.kt`: the timer rules (sittings, breaks, daily budget). Plain Kotlin, unit-tested.
 - `fade/FadeRuntime.kt`: listens for screen on/off, ticks the engine, and flips grayscale.
 - `fade/Grayscale.kt`: writes Android's color-correction setting (grayscale mode) and restores what was there before.
+- `fade/Manual.kt`, `fade/Nudge.kt`: the flip-it-yourself reminders used until the permission is granted.
 - `fade/FadeService.kt`: a small foreground service so the timer keeps running behind other apps.
 - `data/`: installed apps (`Apps.kt`), the pinned list and folders (`HomeModel.kt`), saved settings (`Store.kt`).
 - `home/`: the home screen (`HomeActivity`, `HomeView`), the app list (`DrawerView`), swipe detection.
-- `settings/SettingsActivity.kt`: setup, folders and bulk app checklists (`AppPickerView`), timer numbers, wallpaper darkening, updates.
+- `settings/SetupActivity.kt`: the gray-switch walkthrough.
+- `settings/SettingsActivity.kt`: home-screen setup, folders and bulk app checklists (`AppPickerView`), timer numbers, wallpaper darkening, updates.
 - `update/Updater.kt`: finds the newest `fade-v…` GitHub release and hands the APK to Android's installer.
 
 ## Build

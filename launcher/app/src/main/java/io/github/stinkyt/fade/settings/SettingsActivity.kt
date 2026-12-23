@@ -1,10 +1,7 @@
 package io.github.stinkyt.fade.settings
 
-import android.app.Activity
 import android.app.AlertDialog
 import android.app.role.RoleManager
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
@@ -12,12 +9,9 @@ import android.os.Bundle
 import android.provider.Settings
 import android.view.Gravity
 import android.view.View
-import android.view.WindowInsets
 import android.widget.Button
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.SeekBar
-import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import io.github.stinkyt.fade.data.Apps
@@ -28,36 +22,30 @@ import io.github.stinkyt.fade.fade.FadeRuntime
 import io.github.stinkyt.fade.fade.FadeService
 import io.github.stinkyt.fade.fade.FadeText
 import io.github.stinkyt.fade.fade.Grayscale
+import io.github.stinkyt.fade.fade.ManualDue
 import io.github.stinkyt.fade.home.askFolderName
 import io.github.stinkyt.fade.update.Updater
 import kotlin.concurrent.thread
 
 /** Fade's settings: home-screen setup, the color timer, looks, hidden apps and updates. */
-class SettingsActivity : Activity() {
-    private lateinit var content: LinearLayout
+class SettingsActivity : PageActivity() {
     private var wasGray = false
     private var hadPermission = false
+    private var shownDue = ManualDue.NONE
     private var release: Updater.Release? = null
     private var updateStatus = "Tap to check for a newer version."
     private var timerStatus: TextView? = null
 
     private val listener: () -> Unit = {
         // Rebuild only when something structural changed, so sliders don't jump mid-drag.
-        if (FadeRuntime.engine.isGray != wasGray || Grayscale.hasPermission(this) != hadPermission) build()
+        if (FadeRuntime.engine.isGray != wasGray || Grayscale.hasPermission(this) != hadPermission ||
+            FadeRuntime.manualDue != shownDue) build()
         else timerStatus?.text = FadeRuntime.statusText()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         FadeService.start(this)
-        content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val scroll = ScrollView(this).apply { addView(content) }
-        scroll.setOnApplyWindowInsetsListener { v, insets ->
-            val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
-            v.setPadding(0, bars.top, 0, bars.bottom)
-            insets
-        }
-        setContentView(scroll)
     }
 
     override fun onResume() {
@@ -72,10 +60,10 @@ class SettingsActivity : Activity() {
     }
 
     private fun build() {
-        content.removeAllViews()
-        content.setPadding(dp(22), dp(18), dp(22), dp(40))
+        clearPage()
         wasGray = FadeRuntime.engine.isGray
         hadPermission = Grayscale.hasPermission(this)
+        shownDue = FadeRuntime.manualDue
 
         content.addView(text("Fade", 30f, bold = true))
         content.addView(text("Version ${version()}", 13f, dim = true))
@@ -126,25 +114,14 @@ class SettingsActivity : Activity() {
     private fun timerSection() {
         header("Color timer")
         timerStatus = text(FadeRuntime.statusText(), 16f).also { content.addView(it) }
+        if (FadeRuntime.manualDue != ManualDue.NONE) {
+            button("Open the gray switch") { Grayscale.openSwitch(this) }
+        }
 
         if (!hadPermission) {
-            para("One-time setup: Android only lets an app turn the whole screen gray if you grant it from a computer. " +
-                "Plug the phone into your PC with USB debugging on and run:")
-            content.addView(text(Grayscale.adbCommand(this), 13f).apply {
-                typeface = Typeface.MONOSPACE
-                setTextIsSelectable(true)
-                setBackgroundColor(0xFF1C1C1C.toInt())
-                setPadding(dp(12), dp(12), dp(12), dp(12))
-            }, spaced(8))
-            button("Copy command") {
-                getSystemService(ClipboardManager::class.java)
-                    .setPrimaryClip(ClipData.newPlainText("adb command", Grayscale.adbCommand(this)))
-                Toast.makeText(this, "Copied", Toast.LENGTH_SHORT).show()
-            }
-            button("I ran it, check again") {
-                build()
-                if (!Grayscale.hasPermission(this)) Toast.makeText(this, "Not granted yet", Toast.LENGTH_SHORT).show()
-            }
+            para("Fade can't flip the gray switch by itself yet, so it tells you when to flip it by hand. " +
+                "A one-time setup on the phone makes it automatic.")
+            button("Set up the gray switch") { startActivity(Intent(this, SetupActivity::class.java)) }
         }
 
         val locked = wasGray && Store.strict(this)
@@ -352,53 +329,6 @@ class SettingsActivity : Activity() {
         packageManager.getPackageInfo(packageName, 0).versionName ?: "?"
     } catch (e: Exception) {
         "?"
-    }
-
-    // --- Small view helpers ---
-
-    private fun dp(v: Int) = (v * resources.displayMetrics.density + 0.5f).toInt()
-
-    private fun spaced(topDp: Int) = LinearLayout.LayoutParams(
-        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(topDp) }
-
-    private fun text(s: String, size: Float, bold: Boolean = false, dim: Boolean = false) = TextView(this).apply {
-        text = s
-        textSize = size
-        setTextColor(if (dim) 0xFFA8A8A8.toInt() else Color.WHITE)
-        if (bold) typeface = Typeface.DEFAULT_BOLD
-        setLineSpacing(0f, 1.15f)
-    }
-
-    private fun header(s: String) {
-        content.addView(text(s.uppercase(), 13f, bold = true).apply {
-            letterSpacing = 0.08f
-            setTextColor(0xFFA8A8A8.toInt())
-        }, spaced(30))
-    }
-
-    private fun para(s: String) {
-        content.addView(text(s, 14f, dim = true), spaced(6))
-    }
-
-    private fun button(label: String, onClick: () -> Unit) {
-        content.addView(Button(this).apply {
-            text = label
-            isAllCaps = false
-            setOnClickListener { onClick() }
-        }, spaced(8))
-    }
-
-    private fun toggle(label: String, value: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
-        content.addView(Switch(this).apply {
-            text = label
-            textSize = 16f
-            setTextColor(Color.WHITE)
-            isChecked = value
-            isEnabled = enabled
-            alpha = if (enabled) 1f else 0.45f
-            minHeight = dp(48)
-            setOnCheckedChangeListener { _, on -> onChange(on) }
-        }, spaced(8))
     }
 
     /** "Label   [-] 20 min [+]" moving through [steps]; 0 reads as "Off". */

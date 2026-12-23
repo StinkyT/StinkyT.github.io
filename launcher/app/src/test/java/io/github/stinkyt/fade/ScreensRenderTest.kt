@@ -86,7 +86,7 @@ class ScreensRenderTest {
     @Test
     fun homeEmpty() = paparazzi.snapshot(frame(false, 35, HomeView(paparazzi.context).apply {
         render(HomeModel(), byKey)
-        setStatus("Color timer needs setup")
+        setStatus("Color time is up · tap to switch to gray")
     }))
 
     @Test

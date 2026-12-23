@@ -79,4 +79,10 @@ object Store {
             putInt("prevDaltonMode", prevMode)
         }
     }.apply()
+
+    /** True once the user has switched to gray by hand because Fade asked. */
+    fun manualGray(ctx: Context) = prefs(ctx).getBoolean("manualGray", false)
+    fun setManualGray(ctx: Context, v: Boolean) {
+        if (manualGray(ctx) != v) prefs(ctx).edit().putBoolean("manualGray", v).apply()
+    }
 }

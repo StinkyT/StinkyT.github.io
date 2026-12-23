@@ -4,10 +4,12 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.database.ContentObserver
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
+import android.provider.Settings
 import androidx.car.app.connection.CarConnection
 import io.github.stinkyt.fade.data.Store
 import java.util.concurrent.CopyOnWriteArraySet
@@ -26,6 +28,12 @@ object FadeRuntime {
     private val tick = Runnable { update() }
     private var previewUntil = 0L
     private var carConnected = false
+    private var lastNudgeAt = 0L
+    private var nudged = ManualDue.NONE
+
+    /** What the user needs to flip by hand right now (only when Fade lacks the permission). */
+    var manualDue = ManualDue.NONE
+        private set
 
     lateinit var engine: FadeEngine
         private set
@@ -64,6 +72,13 @@ object FadeRuntime {
             addAction(Intent.ACTION_SCREEN_OFF)
         })
 
+        // Notice straight away when the gray switch is flipped by hand.
+        app.contentResolver.registerContentObserver(
+            Settings.Secure.getUriFor(Grayscale.ENABLED), false,
+            object : ContentObserver(handler) {
+                override fun onChange(selfChange: Boolean) = update()
+            })
+
         try {
             CarConnection(app).type.observeForever { type ->
                 carConnected = type == CarConnection.CONNECTION_TYPE_PROJECTION
@@ -91,7 +106,21 @@ object FadeRuntime {
     fun addListener(l: () -> Unit) = listeners.add(l)
     fun removeListener(l: () -> Unit) = listeners.remove(l)
 
-    fun statusText(): String = FadeText.status(engine, Grayscale.hasPermission(app))
+    fun statusText(): String = FadeText.status(engine, Grayscale.hasPermission(app), manualDue)
+
+    private fun setDue(due: ManualDue, now: Long) {
+        manualDue = due
+        if (due == ManualDue.NONE) {
+            if (nudged != ManualDue.NONE) Nudge.clear(app)
+            nudged = ManualDue.NONE
+            lastNudgeAt = 0
+        } else if (engine.screenOn && (due != nudged || now - lastNudgeAt >= Manual.RENUDGE_MS)) {
+            // A new reminder, or the user has carried on in color for a while: remind again.
+            if (due != nudged || due == ManualDue.TO_GRAY) Nudge.post(app, due)
+            nudged = due
+            lastNudgeAt = now
+        }
+    }
 
     private fun update() {
         handler.removeCallbacks(tick)
@@ -99,7 +128,18 @@ object FadeRuntime {
         engine.setPaused(carConnected && Store.pauseInCar(app), now)
         engine.tick(now)
         Store.saveFadeState(app, engine.state, now)
-        Grayscale.set(app, engine.isGray || now < previewUntil)
+        if (Grayscale.hasPermission(app)) {
+            Grayscale.adoptManual(app)
+            Grayscale.set(app, engine.isGray || now < previewUntil)
+            setDue(ManualDue.NONE, now)
+        } else {
+            // No permission yet: work out what the user should flip by hand, and remind them.
+            val isGray = Grayscale.isGrayNow(app)
+            val want = engine.isGray
+            if (want && isGray) Store.setManualGray(app, true)
+            if (!want && !isGray) Store.setManualGray(app, false)
+            setDue(Manual.due(want, isGray, Store.manualGray(app)), now)
+        }
         listeners.forEach { it() }
         if (engine.screenOn) {
             var next = TICK_MS

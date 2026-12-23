@@ -26,6 +26,8 @@ import io.github.stinkyt.fade.data.HomeModel
 import io.github.stinkyt.fade.data.Store
 import io.github.stinkyt.fade.fade.FadeRuntime
 import io.github.stinkyt.fade.fade.FadeService
+import io.github.stinkyt.fade.fade.Grayscale
+import io.github.stinkyt.fade.fade.ManualDue
 import io.github.stinkyt.fade.settings.SettingsActivity
 import java.util.concurrent.Executors
 
@@ -95,7 +97,9 @@ class HomeActivity : Activity() {
         home.onAppLong = { app, folderId -> if (folderId == null) pinnedMenu(app) else folderAppMenu(app, folderId) }
         home.onFolderLong = { folderMenu(it) }
         home.onOpenDrawer = { openDrawer() }
-        home.onStatusTap = { openSettings() }
+        home.onStatusTap = {
+            if (FadeRuntime.manualDue != ManualDue.NONE) Grayscale.openSwitch(this) else openSettings()
+        }
         home.onEmptyLong = { openSettings() }
         home.onClockTap = {
             try {

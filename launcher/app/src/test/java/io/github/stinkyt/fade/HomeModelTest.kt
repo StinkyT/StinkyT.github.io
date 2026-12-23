@@ -8,6 +8,8 @@ import io.github.stinkyt.fade.fade.FadeConfig
 import io.github.stinkyt.fade.fade.FadeEngine
 import io.github.stinkyt.fade.fade.FadeState
 import io.github.stinkyt.fade.fade.FadeText
+import io.github.stinkyt.fade.fade.Manual
+import io.github.stinkyt.fade.fade.ManualDue
 import io.github.stinkyt.fade.update.Updater
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -120,9 +122,12 @@ class HomeModelTest {
         var t = 1_800_000_000_000L
         e.onScreenOn(t)
         assertEquals("Color · 20 min left · 1 hr 30 min today", FadeText.status(e, true))
-        assertEquals("Color timer needs setup", FadeText.status(e, false))
+        assertEquals("Color · 20 min left · 1 hr 30 min today", FadeText.status(e, false))
         repeat(21 * 4) { t += 15_000; e.tick(t) }
         assertEquals("Gray · screen off for 10 min brings color back", FadeText.status(e, true))
+        // Without the permission, the line asks for the switch to be flipped by hand.
+        assertEquals("Color time is up · tap to switch to gray", FadeText.status(e, false, Manual.due(true, false, false)))
+        assertEquals("Gray · screen off for 10 min brings color back", FadeText.status(e, false, Manual.due(true, true, true)))
         e.setPaused(true, t)
         assertEquals("Color timer paused for Android Auto", FadeText.status(e, true))
         e.setPaused(false, t)
@@ -131,6 +136,20 @@ class HomeModelTest {
         e.config = e.config.copy(enabled = false)
         assertEquals("Color timer off", FadeText.status(e, true))
         assertFalse(e.isGray)
+    }
+
+    @Test
+    fun manualSwitchReminders() {
+        assertEquals(ManualDue.TO_GRAY, Manual.due(wantGray = true, isGray = false, wentGrayForFade = false))
+        assertEquals(ManualDue.NONE, Manual.due(wantGray = true, isGray = true, wentGrayForFade = true))
+        assertEquals(ManualDue.TO_COLOR, Manual.due(wantGray = false, isGray = true, wentGrayForFade = true))
+        // Gray for the user's own reasons (not because Fade asked): leave it alone.
+        assertEquals(ManualDue.NONE, Manual.due(wantGray = false, isGray = true, wentGrayForFade = false))
+        assertEquals(ManualDue.NONE, Manual.due(wantGray = false, isGray = false, wentGrayForFade = false))
+        val min = 60_000L
+        val e = FadeEngine(FadeConfig(true, 20 * min, 10 * min, 0), FadeState())
+        e.onScreenOn(1_800_000_000_000L)
+        assertEquals("Break done · tap to switch color back on", FadeText.status(e, false, ManualDue.TO_COLOR))
     }
 
     @Test

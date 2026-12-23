@@ -66,6 +66,18 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".settings.SetupActivity"
+            android:exported="false"
+            android:label="Gray switch setup" />
+
+        <activity
+            android:name=".fade.SwitchActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
+
         <service
             android:name=".fade.FadeService"
             android:exported="false"
