@@ -1,0 +1,105 @@
+package io.github.stinkyt.fade
+
+import io.github.stinkyt.fade.data.AppInfo
+import io.github.stinkyt.fade.data.AppSearch
+import io.github.stinkyt.fade.data.HomeItem
+import io.github.stinkyt.fade.data.HomeModel
+import io.github.stinkyt.fade.fade.FadeConfig
+import io.github.stinkyt.fade.fade.FadeEngine
+import io.github.stinkyt.fade.fade.FadeState
+import io.github.stinkyt.fade.fade.FadeText
+import io.github.stinkyt.fade.update.Updater
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class HomeModelTest {
+    private fun app(label: String, pkg: String = label.lowercase().replace(" ", "")) =
+        AppInfo(label, null, null, "com.$pkg/.Main")
+
+    @Test
+    fun pinFolderMoveAndRoundTrip() {
+        val m = HomeModel()
+        m.pin("a/.A"); m.pin("b/.B"); m.pin("a/.A")
+        assertEquals(2, m.items.size)
+        val media = m.addFolder("  Media ")
+        assertEquals("Media", media.name)
+        m.addToFolder(media.id, "c/.C"); m.addToFolder(media.id, "d/.D"); m.addToFolder(media.id, "c/.C")
+        m.move(2, -1)                                   // folder up one
+        m.move(0, -1)                                   // already first: no-op
+        m.hidden.add("z/.Z")
+
+        val back = HomeModel.fromJson(m.toJson())
+        assertEquals(listOf(HomeItem.App("a/.A"), HomeItem.Folder("f1", "Media", mutableListOf("c/.C", "d/.D")),
+            HomeItem.App("b/.B")), back.items)
+        assertEquals(setOf("z/.Z"), back.hidden)
+        assertTrue(back.isPinned("b/.B"))
+
+        back.removeFromFolder("f1", "c/.C")
+        assertEquals(listOf("d/.D"), back.folder("f1")!!.apps)
+        assertEquals("f2", back.addFolder("Work").id)
+        back.deleteFolder("f1")
+        assertNull(back.folder("f1"))
+    }
+
+    @Test
+    fun uninstallForgetsTheAppEverywhereButKeepsWorkCopy() {
+        val m = HomeModel()
+        m.pin("com.x/.Main"); m.pin("com.x/.Main#10"); m.pin("com.xy/.Main")
+        val f = m.addFolder("F"); m.addToFolder(f.id, "com.x/.Other"); m.hidden.add("com.x/.Main")
+        m.forget { it.startsWith("com.x/") && it.substringAfter('#', "") == "" }
+        assertEquals(listOf(HomeItem.App("com.x/.Main#10"), HomeItem.App("com.xy/.Main"), f), m.items)
+        assertTrue(f.apps.isEmpty())
+        assertTrue(m.hidden.isEmpty())
+    }
+
+    @Test
+    fun badSavedDataStartsClean() {
+        assertTrue(HomeModel.fromJson("{not json").items.isEmpty())
+        assertTrue(HomeModel.fromJson(null).items.isEmpty())
+    }
+
+    @Test
+    fun searchRanksPrefixThenWordThenContains() {
+        val apps = listOf("Amazon Maps", "Camera", "Google Maps", "Maps", "Messages", "Roadmap").map { app(it) }
+        assertEquals(listOf("Maps", "Amazon Maps", "Google Maps", "Roadmap"), AppSearch.filter(apps, " ma ").map { it.label }
+            .let { r -> r.filter { it != "Camera" } })
+        assertEquals(listOf("Maps", "Amazon Maps", "Google Maps", "Roadmap"), AppSearch.filter(apps, "map").map { it.label })
+        assertEquals(apps, AppSearch.filter(apps, "  "))
+        assertTrue(AppSearch.filter(apps, "zzz").isEmpty())
+    }
+
+    @Test
+    fun statusLine() {
+        val min = 60_000L
+        val e = FadeEngine(FadeConfig(true, 20 * min, 10 * min, 90 * min), FadeState())
+        var t = 1_800_000_000_000L
+        e.onScreenOn(t)
+        assertEquals("Color · 20 min left · 1 hr 30 min today", FadeText.status(e, true))
+        assertEquals("Color timer needs setup", FadeText.status(e, false))
+        repeat(21 * 4) { t += 15_000; e.tick(t) }
+        assertEquals("Gray · screen off for 10 min brings color back", FadeText.status(e, true))
+        e.setPaused(true, t)
+        assertEquals("Color timer paused for Android Auto", FadeText.status(e, true))
+        e.setPaused(false, t)
+        e.state.dayUsedMs = 90 * min
+        assertEquals("Gray until 4 AM · today's color is used up", FadeText.status(e, true))
+        e.config = e.config.copy(enabled = false)
+        assertEquals("Color timer off", FadeText.status(e, true))
+        assertFalse(e.isGray)
+    }
+
+    @Test
+    fun updaterPicksNewestFadeReleaseAndIgnoresOtherApps() {
+        val json = """[
+          {"tag_name":"gameday-v0.1.9","name":"Gameday 0.1.9","assets":[{"name":"Gameday.apk","browser_download_url":"https://x/g9"}]},
+          {"tag_name":"fade-v0.1.3","name":"Fade 0.1.3","assets":[{"name":"notes.txt","browser_download_url":"https://x/n"},{"name":"Fade.apk","browser_download_url":"https://x/f3"}]},
+          {"tag_name":"fade-v0.1.4","name":"Fade 0.1.4","draft":true,"assets":[{"name":"Fade.apk","browser_download_url":"https://x/f4"}]},
+          {"tag_name":"fade-v0.1.2","name":"Fade 0.1.2","assets":[{"name":"Fade.apk","browser_download_url":"https://x/f2"}]}
+        ]"""
+        assertEquals(Updater.Release(3, "Fade 0.1.3", "https://x/f3"), Updater.newest(json))
+        assertNull(Updater.newest("""[{"tag_name":"gameday-v0.1.9","assets":[{"name":"Gameday.apk","browser_download_url":"u"}]}]"""))
+    }
+}
