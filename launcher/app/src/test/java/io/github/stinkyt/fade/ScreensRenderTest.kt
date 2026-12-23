@@ -97,4 +97,16 @@ class ScreensRenderTest {
         setApps(apps)
         setQuery("yo")
     }))
+
+    @Test
+    fun appPicker() {
+        val m = model()
+        m.hidden.add(key("Play Store"))
+        val entries = apps.map { io.github.stinkyt.fade.settings.AppPickerView.Entry(it.key, it.label, m.placeOf(it.key)) }
+        val media = m.folders.first()
+        paparazzi.snapshot(FrameLayout(paparazzi.context).apply {
+            setBackgroundColor(0xFF202020.toInt())
+            addView(io.github.stinkyt.fade.settings.AppPickerView(context, entries, media.apps.toSet()))
+        })
+    }
 }

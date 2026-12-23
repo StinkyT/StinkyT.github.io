@@ -7,7 +7,8 @@ plus a color timer that turns the whole phone black-and-white when you've been o
 
 - **Home**: clock, date, and a short list of the apps and folders you pin. No icons.
 - **All apps**: swipe up for every app, A to Z, with search. Type a few letters and press Go to open the top match.
-- **Folders**: text rows that expand in place. Long-press any app in the list and choose "Add to folder…".
+- **Folders**: text rows that expand in place. Create them and tick many apps at once in
+  Fade settings → Apps and folders, or long-press any app in the list and choose "Add to folder…".
 - **Wallpaper**: your normal system wallpaper shows through. An adjustable darkening keeps the text readable.
 - **Color timer**
   - *Per sitting*: after 20 minutes of use without a real break, the phone goes gray.
@@ -34,6 +35,9 @@ long-press empty space (or tap the color line under the date) for settings, tap 
 
    Then tap **Preview gray for 5 seconds** in Fade settings to confirm it works.
 
+   No PC handy? Turn on Developer options → Wireless debugging and run the same `pm grant …` line
+   (without `adb shell`) from an on-phone ADB shell app such as LADB or Shizuku with a terminal.
+
 Later updates install from inside the app: Fade settings → Updates.
 
 ## Getting out
@@ -51,7 +55,7 @@ Later updates install from inside the app: Fade settings → Updates.
 - `fade/FadeService.kt`: a small foreground service so the timer keeps running behind other apps.
 - `data/`: installed apps (`Apps.kt`), the pinned list and folders (`HomeModel.kt`), saved settings (`Store.kt`).
 - `home/`: the home screen (`HomeActivity`, `HomeView`), the app list (`DrawerView`), swipe detection.
-- `settings/SettingsActivity.kt`: setup, timer numbers, wallpaper darkening, hidden apps, updates.
+- `settings/SettingsActivity.kt`: setup, folders and bulk app checklists (`AppPickerView`), timer numbers, wallpaper darkening, updates.
 - `update/Updater.kt`: finds the newest `fade-v…` GitHub release and hands the APK to Android's installer.
 
 ## Build

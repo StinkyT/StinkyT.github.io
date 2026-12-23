@@ -14,11 +14,9 @@ import android.os.UserManager
 import android.provider.AlarmClock
 import android.provider.Telephony
 import android.telecom.TelecomManager
-import android.text.InputType
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
-import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.Toast
 import io.github.stinkyt.fade.data.AppInfo
@@ -293,7 +291,7 @@ class HomeActivity : Activity() {
     private fun folderMenu(folder: HomeItem.Folder) {
         val index = model.items.indexOf(folder)
         menu(folder.name,
-            "Rename" to { askName("Rename folder", folder.name) { folder.name = it; save() } },
+            "Rename" to { askFolderName("Rename folder", folder.name) { folder.name = it; save() } },
             "Move up" to { model.move(index, -1); save() },
             "Move down" to { model.move(index, 1); save() },
             "Delete folder" to {
@@ -316,38 +314,13 @@ class HomeActivity : Activity() {
                     model.addToFolder(folders[which].id, app.key)
                     save()
                 } else {
-                    askName("New folder", "") { name ->
+                    askFolderName("New folder", "") { name ->
                         model.addToFolder(model.addFolder(name).id, app.key)
                         save()
                     }
                 }
             }
             .show()
-    }
-
-    private fun askName(title: String, current: String, onDone: (String) -> Unit) {
-        val input = EditText(this).apply {
-            setText(current)
-            setSelection(current.length)
-            hint = "Folder name"
-            isSingleLine = true
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
-        }
-        val box = FrameLayout(this).apply {
-            val pad = (24 * resources.displayMetrics.density).toInt()
-            setPadding(pad, pad / 2, pad, 0)
-            addView(input)
-        }
-        AlertDialog.Builder(this)
-            .setTitle(title)
-            .setView(box)
-            .setPositiveButton("Save") { _, _ ->
-                val name = input.text.toString().trim()
-                if (name.isNotEmpty()) onDone(name)
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
-        input.requestFocus()
     }
 
     private fun uninstall(app: AppInfo) {

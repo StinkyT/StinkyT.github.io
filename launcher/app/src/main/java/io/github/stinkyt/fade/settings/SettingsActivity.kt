@@ -21,11 +21,14 @@ import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import io.github.stinkyt.fade.data.Apps
+import io.github.stinkyt.fade.data.HomeItem
+import io.github.stinkyt.fade.data.HomeModel
 import io.github.stinkyt.fade.data.Store
 import io.github.stinkyt.fade.fade.FadeRuntime
 import io.github.stinkyt.fade.fade.FadeService
 import io.github.stinkyt.fade.fade.FadeText
 import io.github.stinkyt.fade.fade.Grayscale
+import io.github.stinkyt.fade.home.askFolderName
 import io.github.stinkyt.fade.update.Updater
 import kotlin.concurrent.thread
 
@@ -78,9 +81,9 @@ class SettingsActivity : Activity() {
         content.addView(text("Version ${version()}", 13f, dim = true))
 
         homeSection()
+        layoutSection()
         timerSection()
         lookSection()
-        hiddenSection()
         updateSection()
 
         header("Gestures")
@@ -209,34 +212,96 @@ class SettingsActivity : Activity() {
         }
     }
 
-    // --- Hidden apps ---
+    // --- Apps and folders ---
 
-    private fun hiddenSection() {
+    private fun layoutSection() {
         val model = Store.loadHome(this)
-        header("Hidden apps")
-        if (model.hidden.isEmpty()) {
-            para("None. Long-press an app in the list to hide it.")
-            return
+        header("Apps and folders")
+        para("Tick many apps at once. Adding an app to a folder or to home moves it there from wherever it was.")
+
+        val pinned = model.items.count { it is HomeItem.App }
+        button("Pinned to home… ($pinned)") {
+            pick("Pinned to home",
+                { m -> m.items.filterIsInstance<HomeItem.App>().map { it.key }.toSet() },
+                { m, checked, shown -> m.setPinned(checked, shown) })
         }
-        para("${model.hidden.size} hidden from the app list.")
-        button("Show hidden apps again…") {
-            val labels = Apps.load(this).associate { it.key to it.label }
-            val keys = model.hidden.sortedBy { (labels[it] ?: it).lowercase() }
-            val picked = BooleanArray(keys.size)
-            AlertDialog.Builder(this)
-                .setTitle("Unhide")
-                .setMultiChoiceItems(keys.map { labels[it] ?: it.substringBefore('/') }.toTypedArray(), picked) { _, i, on ->
-                    picked[i] = on
+        for (folder in model.folders) {
+            val n = folder.apps.size
+            button("Folder: ${folder.name} · $n ${if (n == 1) "app" else "apps"}") { folderMenu(folder.id, folder.name) }
+        }
+        button("New folder…") {
+            askFolderName("New folder", "") { name ->
+                val fresh = Store.loadHome(this)
+                val created = fresh.addFolder(name)
+                Store.saveHome(this, fresh)
+                build()
+                pickForFolder(created.id, created.name)
+            }
+        }
+        button("Hidden from the app list… (${model.hidden.size})") {
+            pick("Hidden from the app list", { m -> m.hidden.toSet() }, { m, checked, shown -> m.setHidden(checked, shown) })
+        }
+        para("Hidden apps still open from a folder or home. To reorder, long-press a row on the home screen.")
+    }
+
+    private fun folderMenu(id: String, name: String) {
+        AlertDialog.Builder(this)
+            .setTitle(name)
+            .setItems(arrayOf("Choose apps…", "Rename", "Delete folder")) { _, which ->
+                when (which) {
+                    0 -> pickForFolder(id, name)
+                    1 -> askFolderName("Rename folder", name) { newName ->
+                        edit { it.folder(id)?.name = newName }
+                    }
+                    2 -> AlertDialog.Builder(this)
+                        .setMessage("Delete the folder \"$name\"? The apps in it stay installed.")
+                        .setPositiveButton("Delete") { _, _ -> edit { it.deleteFolder(id) } }
+                        .setNegativeButton("Cancel", null)
+                        .show()
                 }
-                .setPositiveButton("Unhide") { _, _ ->
-                    // Reload first so a change made on the home screen meanwhile isn't overwritten.
-                    val fresh = Store.loadHome(this)
-                    keys.forEachIndexed { i, key -> if (picked[i]) fresh.hidden.remove(key) }
-                    Store.saveHome(this, fresh)
-                    build()
+            }
+            .show()
+    }
+
+    private fun pickForFolder(id: String, name: String) {
+        pick("Apps in $name",
+            { m -> m.folder(id)?.apps?.toSet() ?: emptySet() },
+            { m, checked, shown -> m.setFolderApps(id, checked, shown) })
+    }
+
+    /** Reloads the saved layout first, so a change made on the home screen meanwhile isn't overwritten. */
+    private fun edit(change: (HomeModel) -> Unit) {
+        val fresh = Store.loadHome(this)
+        change(fresh)
+        Store.saveHome(this, fresh)
+        build()
+    }
+
+    /** Opens the app checklist. [apply] gets the ticked keys and every key that was offered. */
+    private fun pick(
+        title: String,
+        current: (HomeModel) -> Set<String>,
+        apply: (HomeModel, Set<String>, Set<String>) -> Unit,
+    ) {
+        thread {
+            val apps = Apps.load(this)
+            runOnUiThread {
+                if (isDestroyed || isFinishing) return@runOnUiThread
+                val model = Store.loadHome(this)
+                val entries = apps.map {
+                    AppPickerView.Entry(it.key, if (it.isWork) "${it.label} (work)" else it.label, model.placeOf(it.key))
                 }
-                .setNegativeButton("Cancel", null)
-                .show()
+                val picker = AppPickerView(this, entries, current(model))
+                AlertDialog.Builder(this)
+                    .setTitle(title)
+                    .setView(picker)
+                    .setPositiveButton("Save") { _, _ ->
+                        val shown = entries.map { it.key }.toSet()
+                        edit { apply(it, picker.checked, shown) }
+                    }
+                    .setNegativeButton("Cancel", null)
+                    .show()
+            }
         }
     }
 

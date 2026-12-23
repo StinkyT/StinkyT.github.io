@@ -56,6 +56,48 @@ class HomeModelTest {
     }
 
     @Test
+    fun bulkFolderEditMovesAppsAndLeavesUnlistedOnesAlone() {
+        val m = HomeModel()
+        m.pin("a/.A"); m.pin("b/.B")
+        val media = m.addFolder("Media"); val work = m.addFolder("Work")
+        m.addToFolder(media.id, "c/.C"); m.addToFolder(media.id, "gone/.G")   // gone = not offered in the checklist
+        m.addToFolder(work.id, "d/.D"); m.addToFolder(work.id, "e/.E")
+        val shown = setOf("a/.A", "b/.B", "c/.C", "d/.D", "e/.E", "f/.F")
+
+        // Tick a (pinned), d (in Work) and f (nowhere); untick c.
+        m.setFolderApps(media.id, setOf("a/.A", "d/.D", "f/.F"), shown)
+        assertEquals(listOf("gone/.G", "a/.A", "d/.D", "f/.F"), media.apps)
+        assertEquals(listOf("e/.E"), work.apps)
+        assertFalse(m.isPinned("a/.A"))
+        assertTrue(m.isPinned("b/.B"))
+        assertEquals("Media", m.placeOf("d/.D"))
+        assertNull(m.placeOf("c/.C"))
+
+        // Saving again with the same ticks changes nothing.
+        m.setFolderApps(media.id, setOf("a/.A", "d/.D", "f/.F"), shown)
+        assertEquals(listOf("gone/.G", "a/.A", "d/.D", "f/.F"), media.apps)
+    }
+
+    @Test
+    fun bulkPinAndHide() {
+        val m = HomeModel()
+        m.pin("a/.A"); m.pin("old/.O")
+        val f = m.addFolder("F"); m.addToFolder(f.id, "b/.B")
+        val shown = setOf("a/.A", "b/.B", "c/.C")
+        m.setPinned(setOf("b/.B", "c/.C"), shown)
+        // a unpinned, old (not offered) kept, folder row keeps its place, b moved out of the folder.
+        assertEquals(listOf(HomeItem.App("old/.O"), f, HomeItem.App("b/.B"), HomeItem.App("c/.C")), m.items)
+        assertTrue(f.apps.isEmpty())
+
+        m.hidden.add("old/.O")
+        m.setHidden(setOf("a/.A"), shown)
+        assertEquals(setOf("old/.O", "a/.A"), m.hidden)
+        m.setHidden(emptySet(), shown)
+        assertEquals(setOf("old/.O"), m.hidden)
+        assertEquals("Home, hidden", m.placeOf("old/.O"))
+    }
+
+    @Test
     fun badSavedDataStartsClean() {
         assertTrue(HomeModel.fromJson("{not json").items.isEmpty())
         assertTrue(HomeModel.fromJson(null).items.isEmpty())

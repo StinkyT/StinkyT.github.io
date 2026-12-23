@@ -55,6 +55,45 @@ class HomeModel(
         items.removeAll { it is HomeItem.Folder && it.id == id }
     }
 
+    /**
+     * Bulk edit from a checklist: the folder ends up holding the [checked] apps. [shown] is every
+     * app the checklist offered; anything else already in the folder is left alone. Newly added
+     * apps are moved, so they're unpinned from home and taken out of other folders.
+     */
+    fun setFolderApps(id: String, checked: Set<String>, shown: Set<String>) {
+        val f = folder(id) ?: return
+        val added = checked.filter { it in shown && it !in f.apps }
+        f.apps.removeAll { it in shown && it !in checked }
+        f.apps.addAll(added)
+        items.removeAll { it is HomeItem.App && it.key in added }
+        folders.filter { it !== f }.forEach { it.apps.removeAll(added) }
+    }
+
+    /** Bulk edit of the apps pinned directly to home. Newly pinned apps are moved out of folders. */
+    fun setPinned(checked: Set<String>, shown: Set<String>) {
+        val added = checked.filter { it in shown && !isPinned(it) }
+        items.removeAll { it is HomeItem.App && it.key in shown && it.key !in checked }
+        added.forEach { key ->
+            folders.forEach { it.apps.remove(key) }
+            pin(key)
+        }
+    }
+
+    /** Bulk edit of the apps hidden from the all-apps list. */
+    fun setHidden(checked: Set<String>, shown: Set<String>) {
+        hidden.removeAll { it in shown && it !in checked }
+        hidden.addAll(checked.filter { it in shown })
+    }
+
+    /** Where an app currently lives, e.g. "Home" or "Media, hidden"; null if nowhere. */
+    fun placeOf(key: String): String? {
+        val places = ArrayList<String>()
+        if (isPinned(key)) places.add("Home")
+        folders.filter { key in it.apps }.forEach { places.add(it.name) }
+        if (key in hidden) places.add("hidden")
+        return places.joinToString(", ").ifEmpty { null }
+    }
+
     /** Drops every reference to keys matching [gone] (used when an app is uninstalled). */
     fun forget(gone: (String) -> Boolean) {
         items.removeAll { it is HomeItem.App && gone(it.key) }
